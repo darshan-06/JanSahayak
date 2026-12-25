@@ -1,0 +1,208 @@
+const SARVAM_BASE_URL = "https://api.sarvam.ai";
+
+export class SarvamConfigError extends Error {
+  constructor(message = "SARVAM_API_KEY is not configured on the server.") {
+    super(message);
+    this.name = "SarvamConfigError";
+  }
+}
+
+export class SarvamApiError extends Error {
+  status: number;
+  constructor(message: string, status = 502) {
+    super(message);
+    this.name = "SarvamApiError";
+    this.status = status;
+  }
+}
+
+function getSarvamApiKey(): string {
+  const key = process.env.SARVAM_API_KEY?.trim();
+  if (!key) {
+    throw new SarvamConfigError();
+  }
+  return key;
+}
+
+export interface TranscribeResult {
+  transcript: string;
+  language_code: string | null;
+}
+
+/**
+ * Transcribes short audio (<= 30s) in Kannada using Sarvam Saaras v4.
+ */
+export async function transcribeKannadaAudio(
+  audioBlob: Blob,
+  filename = "recording.webm",
+  languageCode = "kn-IN"
+): Promise<TranscribeResult> {
+  const apiKey = getSarvamApiKey();
+  const baseMime =
+    (audioBlob.type || "audio/webm").split(";")[0].trim() || "audio/webm";
+  const normalizedBlob =
+    audioBlob.type && audioBlob.type.includes(";")
+      ? new Blob([await audioBlob.arrayBuffer()], { type: baseMime })
+      : audioBlob;
+
+  const form = new FormData();
+  form.append("file", normalizedBlob, filename);
+  form.append("model", "saaras:v4");
+  form.append("mode", "transcribe");
+  form.append("language_code", languageCode);
+
+  const res = await fetch(`${SARVAM_BASE_URL}/speech-to-text`, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+    },
+    body: form,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new SarvamApiError(
+      `Sarvam STT failed (${res.status}): ${errText}`,
+      res.status
+    );
+  }
+
+  const data = (await res.json()) as {
+    transcript?: string;
+    language_code?: string;
+  };
+
+  return {
+    transcript: data.transcript ?? "",
+    language_code: data.language_code ?? languageCode,
+  };
+}
+
+export interface SpeakResult {
+  audio_base64: string;
+  mime_type: string;
+}
+
+/**
+ * Synthesizes Kannada speech using Sarvam Bulbul v4 Flash (up to 2,500 chars).
+ */
+export async function speakKannadaText(
+  text: string,
+  languageCode = "kn-IN",
+  speaker?: string
+): Promise<SpeakResult> {
+  const apiKey = getSarvamApiKey();
+  const trimmed = text.trim().slice(0, 2500);
+  const resolvedSpeaker =
+    speaker ??
+    (languageCode === "en-IN" ? "aparna_en_companion" : "chaitra_kn_conversation");
+
+  const res = await fetch(`${SARVAM_BASE_URL}/text-to-speech`, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      text: trimmed,
+      language_code: languageCode,
+      model: "bulbul:v4-flash",
+      speaker: resolvedSpeaker,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new SarvamApiError(
+      `Sarvam TTS failed (${res.status}): ${errText}`,
+      res.status
+    );
+  }
+
+  const data = (await res.json()) as { audios?: string[] };
+  const audio = data.audios?.[0];
+  if (!audio) {
+    throw new SarvamApiError("Sarvam TTS returned no audio payload.", 502);
+  }
+
+  return {
+    audio_base64: audio,
+    mime_type: "audio/wav",
+  };
+}
+
+export interface SarvamToolCall {
+  id: string;
+  type: "function";
+  function: {
+    name: string;
+    arguments: string;
+  };
+}
+
+export interface SarvamChatMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string | null;
+  tool_calls?: SarvamToolCall[];
+  tool_call_id?: string;
+}
+
+export interface SarvamToolDefinition {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+
+export interface SarvamChatResponse {
+  choices: Array<{
+    message: {
+      role: "assistant";
+      content: string | null;
+      tool_calls?: SarvamToolCall[];
+    };
+  }>;
+}
+
+/**
+ * Calls Sarvam-105B via POST /v2/chat/completions with optional tool definitions.
+ */
+export async function chatWithSarvam(
+  messages: SarvamChatMessage[],
+  tools?: SarvamToolDefinition[]
+): Promise<SarvamChatResponse> {
+  const apiKey = getSarvamApiKey();
+
+  const payload: Record<string, unknown> = {
+    model: "sarvam-105b",
+    messages,
+    temperature: 0.3,
+    max_tokens: 900,
+    stream: false,
+  };
+
+  if (tools && tools.length > 0) {
+    payload.tools = tools;
+  }
+
+  const res = await fetch(`${SARVAM_BASE_URL}/v2/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new SarvamApiError(
+      `Sarvam-105B chat failed (${res.status}): ${errText}`,
+      res.status
+    );
+  }
+
+  return (await res.json()) as SarvamChatResponse;
+}
