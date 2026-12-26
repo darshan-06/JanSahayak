@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { SeedScheme } from "@/data/schemes/karnataka";
+import type {
+  AppLanguage,
+  GovernmentScope,
+  SeedScheme,
+} from "@/data/schemes/types";
 import type {
   CitizenContext,
   EligibilityEvaluationResult,
@@ -14,7 +18,8 @@ interface ChatTurn {
 }
 
 interface VoiceAssistantPanelProps {
-  lang: "kn" | "en";
+  lang: AppLanguage;
+  jurisdiction: GovernmentScope;
   profile: CitizenContext;
   onResultsUpdate?: (
     schemes: SeedScheme[],
@@ -23,40 +28,65 @@ interface VoiceAssistantPanelProps {
 }
 
 const KANNADA_VOICES = [
-  { id: "chaitra_kn_conversation", kn: "ಚೈತ್ರಾ (ಸಹಜ)", en: "Chaitra (Conversational)" },
-  { id: "chetan_kn_conversation", kn: "ಚೇತನ್ (ಸಹಜ)", en: "Chetan (Conversational)" },
-  { id: "sahana_kn_customer", kn: "ಸಹನಾ (ಸಹಾಯಕ)", en: "Sahana (Helpful)" },
-  { id: "manjunath_kn_ivr", kn: "ಮಂಜುನಾಥ್ (ಸ್ಪಷ್ಟ)", en: "Manjunath (Clear)" },
+  { id: "chaitra_kn_conversation", label: "ಚೈತ್ರಾ (ಸಹಜ)" },
+  { id: "chetan_kn_conversation", label: "ಚೇತನ್ (ಸಹಜ)" },
+  { id: "sahana_kn_customer", label: "ಸಹನಾ (ಸಹಾಯಕ)" },
+  { id: "manjunath_kn_ivr", label: "ಮಂಜುನಾಥ್ (ಸ್ಪಷ್ಟ)" },
+] as const;
+
+const HINDI_VOICES = [
+  { id: "shreya_hi_conversational", label: "श्रेया (सहज)" },
+  { id: "aditya_hi_conversational", label: "आदित्य (सहज)" },
+  { id: "anand_hi_news", label: "आनंद (स्पष्ट)" },
+  { id: "kavya_hi_conversational", label: "काव्या (सहायक)" },
 ] as const;
 
 const QUICK_PROMPTS = [
   {
-    knLabel: "🌾 ರೈತ ಯೋಜನೆಗಳು",
-    enLabel: "🌾 Farmer schemes",
-    prompt: "ನಾನು ರೈತ. ನನಗೆ ಸರ್ಕಾರದಿಂದ ಯಾವ ಯೋಜನೆಗಳು ಸಿಗುತ್ತವೆ?",
+    knLabel: "🌾 ರೈತ ಯೋಜನೆಗಳು (PM-KISAN + ರಾಜ್ಯ)",
+    hiLabel: "🌾 किसान योजनाएं (PM-KISAN + राज्य)",
+    enLabel: "🌾 Farmer schemes (PM-KISAN + State)",
+    prompts: {
+      kn: "ನಾನು ರೈತ. ನನಗೆ ಕೇಂದ್ರ ಮತ್ತು ರಾಜ್ಯ ಸರ್ಕಾರದಿಂದ ಯಾವ ಯೋಜನೆಗಳು ಸಿಗುತ್ತವೆ?",
+      hi: "मैं एक किसान हूँ। मुझे केंद्र और राज्य सरकार की कौन-सी योजनाएं मिल सकती हैं?",
+      en: "I am a farmer. Which Central and Karnataka schemes can I qualify for?",
+    },
   },
   {
-    knLabel: "👩 ಗೃಹ ಲಕ್ಷ್ಮಿ ಅರ್ಹತೆ",
-    enLabel: "👩 Gruha Lakshmi",
-    prompt:
-      "ನಾನು ಕರ್ನಾಟಕದ ಮಹಿಳೆ, ಪಡಿತರ ಚೀಟಿಯಲ್ಲಿ ಕುಟುಂಬದ ಯಜಮಾನಿ. ನನಗೆ ಯಾವ ಯೋಜನೆಗಳು ಸಿಗುತ್ತವೆ?",
+    knLabel: "🏥 ಆಯುಷ್ಮಾನ್ ಭಾರತ್ (PM-JAY)",
+    hiLabel: "🏥 आयुष्मान भारत (PM-JAY)",
+    enLabel: "🏥 Ayushman Bharat (PM-JAY)",
+    prompts: {
+      kn: "ನಮಗೆ ₹5 ಲಕ್ಷದ ಆಯುಷ್ಮಾನ್ ಭಾರತ್ ಆರೋಗ್ಯ ವಿಮೆ ಸಿಗುತ್ತದೆಯೇ?",
+      hi: "क्या हमें ₹5 लाख का आयुष्मान भारत स्वास्थ्य बीमा मिल सकता है?",
+      en: "Can my family or senior parents get the ₹5 lakh Ayushman Bharat PM-JAY cover?",
+    },
   },
   {
-    knLabel: "🎓 ಯುವ ನಿಧಿ",
-    enLabel: "🎓 Yuva Nidhi",
-    prompt:
-      "ನಾನು ಪದವಿ ಮುಗಿಸಿ 8 ತಿಂಗಳಿಂದ ಕೆಲಸವಿಲ್ಲದೆ ಇದ್ದೇನೆ. ನನಗೆ ಯುವ ನಿಧಿ ಸಿಗುತ್ತದೆಯೇ?",
+    knLabel: "👩 ಗೃಹ ಲಕ್ಷ್ಮಿ & ಉಜ್ವಲ",
+    hiLabel: "👩 उज्ज्वला & महिला योजनाएं",
+    enLabel: "👩 Gruha Lakshmi & Ujjwala",
+    prompts: {
+      kn: "ನಾನು ಮಹಿಳೆ, BPL ಪಡಿತರ ಚೀಟಿ ಇದೆ. ಗೃಹ ಲಕ್ಷ್ಮಿ ಮತ್ತು ಉಜ್ವಲ ಯೋಜನೆ ಸಿಗುತ್ತದೆಯೇ?",
+      hi: "मैं महिला हूँ और मेरे पास BPL राशन कार्ड है। क्या मुझे उज्ज्वला और महिला योजना मिल सकती है?",
+      en: "I am a woman with a BPL ration card. Can I get Ujjwala or Gruha Lakshmi?",
+    },
   },
   {
-    knLabel: "👴 ಹಿರಿಯ ನಾಗರಿಕರ ಪಿಂಚಣಿ",
-    enLabel: "👴 Senior pension",
-    prompt:
-      "ನನಗೆ 68 ವರ್ಷ ವಯಸ್ಸು, ವಾರ್ಷಿಕ ಆದಾಯ 90,000 ರೂಪಾಯಿ. ನನಗೆ ಯಾವ ಪಿಂಚಣಿ ಯೋಜನೆ ಸಿಗುತ್ತದೆ?",
+    knLabel: "🎓 ಯುವ ನಿಧಿ & ಪಿಂಚಣಿ",
+    hiLabel: "🎓 अटल पेंशन & युवा निधि",
+    enLabel: "🎓 Yuva Nidhi & Atal Pension",
+    prompts: {
+      kn: "ನನಗೆ 25 ವರ್ಷ, ಪದವಿ ಮುಗಿಸಿದ್ದೇನೆ. ಯುವ ನಿಧಿ ಅಥವಾ ಅಟಲ್ ಪಿಂಚಣಿ ಸಿಗುತ್ತದೆಯೇ?",
+      hi: "मेरी उम्र 25 वर्ष है। क्या मैं अटल पेंशन योजना (APY) के लिए पात्र हूँ?",
+      en: "I am 25 years old and not paying income tax. Am I eligible for Atal Pension or Yuva Nidhi?",
+    },
   },
 ] as const;
 
 export default function VoiceAssistantPanel({
   lang,
+  jurisdiction,
   profile,
   onResultsUpdate,
 }: VoiceAssistantPanelProps) {
@@ -65,7 +95,8 @@ export default function VoiceAssistantPanel({
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [autoSpeak, setAutoSpeak] = useState(true);
-  const [speaker, setSpeaker] = useState<string>("chaitra_kn_conversation");
+  const [knSpeaker, setKnSpeaker] = useState<string>("chaitra_kn_conversation");
+  const [hiSpeaker, setHiSpeaker] = useState<string>("shreya_hi_conversational");
   const [busyStage, setBusyStage] = useState<
     null | "transcribing" | "thinking" | "speaking"
   >(null);
@@ -77,6 +108,8 @@ export default function VoiceAssistantPanel({
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
+
+  const langCode = lang === "kn" ? "kn-IN" : lang === "hi" ? "hi-IN" : "en-IN";
 
   useEffect(() => {
     return () => {
@@ -102,13 +135,16 @@ export default function VoiceAssistantPanel({
     setBusyStage("speaking");
 
     try {
+      const selectedSpeaker =
+        lang === "kn" ? knSpeaker : lang === "hi" ? hiSpeaker : undefined;
+
       const res = await fetch("/api/v1/voice/speak", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: turn.content,
-          language_code: lang === "kn" ? "kn-IN" : "en-IN",
-          speaker: lang === "kn" ? speaker : undefined,
+          language_code: langCode,
+          speaker: selectedSpeaker,
         }),
       });
       const data = (await res.json()) as {
@@ -133,7 +169,9 @@ export default function VoiceAssistantPanel({
       setErrorMsg(
         lang === "kn"
           ? "ಧ್ವನಿ ಪ್ಲೇ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
-          : "Could not play synthesized audio."
+          : lang === "hi"
+            ? "ऑडियो चलाया नहीं जा सका।"
+            : "Could not play synthesized audio."
       );
       setPlayingId(null);
     } finally {
@@ -174,6 +212,7 @@ export default function VoiceAssistantPanel({
         body: JSON.stringify({
           message: trimmed,
           language: lang,
+          jurisdiction,
           profile,
           history: turns.map((t) => ({ role: t.role, content: t.content })),
         }),
@@ -212,7 +251,9 @@ export default function VoiceAssistantPanel({
       setErrorMsg(
         lang === "kn"
           ? "ಸಹಾಯಕ ಸರ್ವರ್‌ಗೆ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
-          : "Could not reach the assistant API."
+          : lang === "hi"
+            ? "सहायक सर्वर से संपर्क नहीं हो सका।"
+            : "Could not reach the assistant API."
       );
     } finally {
       setBusyStage(null);
@@ -240,7 +281,9 @@ export default function VoiceAssistantPanel({
       setErrorMsg(
         lang === "kn"
           ? "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಮೈಕ್ರೋಫೋನ್ ರೆಕಾರ್ಡಿಂಗ್ ಲಭ್ಯವಿಲ್ಲ."
-          : "Microphone recording is not supported in this browser."
+          : lang === "hi"
+            ? "इस ब्राउज़र में माइक्रोफ़ोन रिकॉर्डिंग उपलब्ध नहीं है।"
+            : "Microphone recording is not supported in this browser."
       );
       return;
     }
@@ -266,8 +309,8 @@ export default function VoiceAssistantPanel({
         setBusyStage("transcribing");
         try {
           const form = new FormData();
-          form.append("audio", blob, "kannada-query.webm");
-          form.append("language_code", "kn-IN");
+          form.append("audio", blob, "voice-query.webm");
+          form.append("language_code", langCode);
 
           const res = await fetch("/api/v1/voice/transcribe", {
             method: "POST",
@@ -290,7 +333,9 @@ export default function VoiceAssistantPanel({
             setErrorMsg(
               lang === "kn"
                 ? "ಧ್ವನಿ ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
-                : "Could not detect speech. Please try again."
+                : lang === "hi"
+                  ? "आवाज़ स्पष्ट नहीं सुनाई दी। कृपया पुनः प्रयास करें।"
+                  : "Could not detect speech. Please try again."
             );
             setBusyStage(null);
           }
@@ -298,7 +343,9 @@ export default function VoiceAssistantPanel({
           setErrorMsg(
             lang === "kn"
               ? "ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆ ವಿಫಲವಾಗಿದೆ."
-              : "Voice transcription failed."
+              : lang === "hi"
+                ? "वॉइस ट्रांसक्रिप्शन विफल रहा।"
+                : "Voice transcription failed."
           );
           setBusyStage(null);
         }
@@ -321,29 +368,52 @@ export default function VoiceAssistantPanel({
       setErrorMsg(
         lang === "kn"
           ? "ಮೈಕ್ರೋಫೋನ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ."
-          : "Microphone permission was denied."
+          : lang === "hi"
+            ? "माइक्रोफ़ोन की अनुमति अस्वीकार की गई।"
+            : "Microphone permission was denied."
       );
     }
   };
 
+  const statusHeadline = recording
+    ? lang === "kn"
+      ? `ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ... (${seconds}s / 30s)`
+      : lang === "hi"
+        ? `सुन रहा है... (${seconds}s / 30s)`
+        : `Listening... (${seconds}s / 30s)`
+    : busyStage === "transcribing"
+      ? lang === "kn"
+        ? "ಧ್ವನಿಯನ್ನು ಪಠ್ಯಕ್ಕೆ ಬದಲಾಯಿಸಲಾಗುತ್ತಿದೆ..."
+        : lang === "hi"
+          ? "आवाज़ को टेक्स्ट में बदला जा रहा है..."
+          : "Transcribing speech..."
+      : busyStage === "thinking"
+        ? lang === "kn"
+          ? "ಸೂಕ್ತ ಯೋಜನೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ..."
+          : lang === "hi"
+            ? "सत्यापित योजनाओं की जांच की जा रही है..."
+            : "Checking verified schemes..."
+        : busyStage === "speaking"
+          ? lang === "kn"
+            ? "ಧ್ವನಿ ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ..."
+            : lang === "hi"
+              ? "ऑडियो तैयार किया जा रहा है..."
+              : "Generating voice..."
+          : lang === "kn"
+            ? "ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ ಅಥವಾ ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಿ"
+            : lang === "hi"
+              ? "हिंदी में बोलें या नीचे लिखें"
+              : "Speak in Kannada, Hindi, or English, or type below";
+
   return (
     <div className="mt-5 rounded-xl border border-emerald-900/10 bg-slate-50/70 p-4 dark:border-emerald-500/15 dark:bg-slate-900/50">
-      {/* Top Voice Controls Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={recording ? stopRecording : startRecording}
             disabled={busyStage === "transcribing" || busyStage === "thinking"}
-            aria-label={
-              recording
-                ? lang === "kn"
-                  ? "ರೆಕಾರ್ಡಿಂಗ್ ನಿಲ್ಲಿಸಿ"
-                  : "Stop recording"
-                : lang === "kn"
-                  ? "ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ"
-                  : "Speak in Kannada"
-            }
+            aria-label={recording ? "Stop recording" : "Speak"}
             className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition active:scale-95 disabled:opacity-60 ${
               recording
                 ? "animate-pulse bg-red-600 hover:bg-red-700"
@@ -370,28 +440,10 @@ export default function VoiceAssistantPanel({
           </button>
           <div>
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {recording
-                ? lang === "kn"
-                  ? `ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ... (${seconds}s / 30s)`
-                  : `Listening... (${seconds}s / 30s)`
-                : busyStage === "transcribing"
-                  ? lang === "kn"
-                    ? "ಕನ್ನಡ ಧ್ವನಿಯನ್ನು ಪಠ್ಯಕ್ಕೆ ಬದಲಾಯಿಸಲಾಗುತ್ತಿದೆ..."
-                    : "Transcribing Kannada speech..."
-                  : busyStage === "thinking"
-                    ? lang === "kn"
-                      ? "ಸೂಕ್ತ ಯೋಜನೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ..."
-                      : "Checking verified schemes..."
-                    : busyStage === "speaking"
-                      ? lang === "kn"
-                        ? "ಕನ್ನಡ ಧ್ವನಿ ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ..."
-                        : "Generating Kannada voice..."
-                      : lang === "kn"
-                        ? "ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ ಅಥವಾ ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಿ"
-                        : "Speak in Kannada or type below"}
+              {statusHeadline}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Sarvam Saaras v4 · Sarvam-105B · Bulbul v4 Flash
+              Sarvam Saaras v4 · Sarvam-105B · Bulbul v4 Flash ({langCode})
             </p>
           </div>
         </div>
@@ -405,19 +457,40 @@ export default function VoiceAssistantPanel({
               onChange={(e) => setAutoSpeak(e.target.checked)}
               className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-700"
             />
-            <span>{lang === "kn" ? "ಸ್ವಯಂ ಧ್ವನಿ" : "Auto-speak"}</span>
+            <span>
+              {lang === "kn"
+                ? "ಸ್ವಯಂ ಧ್ವನಿ"
+                : lang === "hi"
+                  ? "ऑटो-स्पीक"
+                  : "Auto-speak"}
+            </span>
           </label>
 
           {lang === "kn" && (
             <select
               aria-label="Kannada voice"
-              value={speaker}
-              onChange={(e) => setSpeaker(e.target.value)}
+              value={knSpeaker}
+              onChange={(e) => setKnSpeaker(e.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               {KANNADA_VOICES.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {v.kn}
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {lang === "hi" && (
+            <select
+              aria-label="Hindi voice"
+              value={hiSpeaker}
+              onChange={(e) => setHiSpeaker(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              {HINDI_VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
                 </option>
               ))}
             </select>
@@ -425,18 +498,22 @@ export default function VoiceAssistantPanel({
         </div>
       </div>
 
-      {/* One-Click Example Prompts (shown before conversation starts) */}
+      {/* One-Click Example Prompts */}
       {turns.length === 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {QUICK_PROMPTS.map((qp) => (
             <button
-              key={qp.prompt}
+              key={qp.enLabel}
               type="button"
               disabled={busyStage !== null || recording}
-              onClick={() => sendMessageToAssistant(qp.prompt)}
+              onClick={() => sendMessageToAssistant(qp.prompts[lang])}
               className="rounded-full border border-emerald-700/20 bg-white px-3 py-1 text-xs font-medium text-emerald-800 transition hover:border-emerald-600 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-700/40 dark:bg-[#111b16] dark:text-emerald-300 dark:hover:bg-emerald-950/60"
             >
-              {lang === "kn" ? qp.knLabel : qp.enLabel}
+              {lang === "kn"
+                ? qp.knLabel
+                : lang === "hi"
+                  ? qp.hiLabel
+                  : qp.enLabel}
             </button>
           ))}
         </div>
@@ -473,10 +550,14 @@ export default function VoiceAssistantPanel({
                         {playingId === turn.id
                           ? lang === "kn"
                             ? "⏹ ನಿಲ್ಲಿಸಿ"
-                            : "⏹ Stop"
+                            : lang === "hi"
+                              ? "⏹ रोकें"
+                              : "⏹ Stop"
                           : lang === "kn"
                             ? "🔊 ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ"
-                            : "🔊 Listen"}
+                            : lang === "hi"
+                              ? "🔊 हिंदी में सुनें"
+                              : "🔊 Listen"}
                       </span>
                     </button>
                   </div>
@@ -488,7 +569,7 @@ export default function VoiceAssistantPanel({
         </div>
       )}
 
-      {/* Text Input to Assistant */}
+      {/* Text Input */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -503,7 +584,9 @@ export default function VoiceAssistantPanel({
           placeholder={
             lang === "kn"
               ? "ನಿಮ್ಮ ಪರಿಸ್ಥಿತಿಯನ್ನು ಕನ್ನಡದಲ್ಲಿ ಕೇಳಿ..."
-              : "Ask JanSahayak in Kannada or English..."
+              : lang === "hi"
+                ? "अपनी स्थिति हिंदी में पूछें..."
+                : "Ask JanSahayak in Kannada, Hindi, or English..."
           }
           className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:text-sm"
         />
@@ -512,7 +595,7 @@ export default function VoiceAssistantPanel({
           disabled={busyStage === "thinking" || busyStage === "transcribing"}
           className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-600 sm:text-sm"
         >
-          {lang === "kn" ? "ಕಳುಹಿಸಿ" : "Ask"}
+          {lang === "kn" ? "ಕಳುಹಿಸಿ" : lang === "hi" ? "भेजें" : "Ask"}
         </button>
       </form>
 

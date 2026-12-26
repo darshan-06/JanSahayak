@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { SeedScheme } from "@/data/schemes/karnataka";
+import type { AppLanguage, SeedScheme } from "@/data/schemes/types";
 import type { EligibilityEvaluationResult } from "@/lib/eligibility/evaluator";
+import {
+  getLocalizedDocumentName,
+  getLocalizedSchemeText,
+} from "@/lib/schemes/i18n";
 
 interface SchemeDetailModalProps {
   scheme: SeedScheme;
   evaluation?: EligibilityEvaluationResult;
-  lang: "kn" | "en";
+  lang: AppLanguage;
   onClose: () => void;
 }
 
@@ -19,6 +23,7 @@ export default function SchemeDetailModal({
 }: SchemeDetailModalProps) {
   const storageKey = `jansahayak-checklist-${scheme.slug}`;
   const [checkedDocs, setCheckedDocs] = useState<Record<string, boolean>>({});
+  const st = getLocalizedSchemeText(scheme, lang);
 
   useEffect(() => {
     try {
@@ -62,17 +67,21 @@ export default function SchemeDetailModal({
         <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-800 dark:bg-[#111b16]/95">
           <div>
             <span className="inline-block rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
-              {lang === "kn" ? scheme.department_kn : scheme.department_en}
+              {st.department}
             </span>
             <h2
               id="scheme-modal-title"
               className="mt-1.5 text-lg font-bold text-slate-900 dark:text-slate-100 sm:text-xl"
             >
-              {lang === "kn" ? scheme.name_kn : scheme.name_en}
+              {st.name}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {lang === "kn" ? scheme.name_en : scheme.name_kn} ·{" "}
-              {lang === "kn" ? "ಪರಿಶೀಲಿಸಿದ ದಿನಾಂಕ:" : "Last verified:"}{" "}
+              {st.secondaryName} ·{" "}
+              {lang === "kn"
+                ? "ಪರಿಶೀಲಿಸಿದ ದಿನಾಂಕ:"
+                : lang === "hi"
+                  ? "सत्यापित तिथि:"
+                  : "Last verified:"}{" "}
               {scheme.last_verified_at}
             </p>
           </div>
@@ -147,12 +156,10 @@ export default function SchemeDetailModal({
           {/* Benefit */}
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              {lang === "kn" ? "ಪ್ರಯೋಜನ" : "Benefit"}
+              {lang === "kn" ? "ಪ್ರಯೋಜನ" : lang === "hi" ? "लाभ" : "Benefit"}
             </h3>
             <p className="mt-1 text-sm leading-relaxed text-slate-800 dark:text-slate-200">
-              {lang === "kn"
-                ? scheme.benefit_summary_kn
-                : scheme.benefit_summary_en}
+              {st.benefit}
             </p>
           </div>
 
@@ -160,20 +167,26 @@ export default function SchemeDetailModal({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                {lang === "kn" ? "ಅರ್ಹತಾ ನಿಯಮಗಳು" : "Eligibility Criteria"}
+                {lang === "kn"
+                  ? "ಅರ್ಹತಾ ನಿಯಮಗಳು"
+                  : lang === "hi"
+                    ? "पात्रता नियम"
+                    : "Eligibility Criteria"}
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                {lang === "kn"
-                  ? scheme.eligibility_summary_kn
-                  : scheme.eligibility_summary_en}
+                {st.eligibility}
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                {lang === "kn" ? "ಹೊರತುಪಡಿಸಿದವರು" : "Exclusions"}
+                {lang === "kn"
+                  ? "ಹೊರತುಪಡಿಸಿದವರು"
+                  : lang === "hi"
+                    ? "अपवाद / कौन पात्र नहीं"
+                    : "Exclusions"}
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                {lang === "kn" ? scheme.exclusions_kn : scheme.exclusions_en}
+                {st.exclusions}
               </p>
             </div>
           </div>
@@ -184,7 +197,9 @@ export default function SchemeDetailModal({
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {lang === "kn"
                   ? "ಅರ್ಜಿ ಸಿದ್ಧತೆ — ಅಗತ್ಯ ದಾಖಲೆಗಳ ಪಟ್ಟಿ"
-                  : "Application Prep — Document Checklist"}
+                  : lang === "hi"
+                    ? "आवेदन तैयारी — आवश्यक दस्तावेज़ सूची"
+                    : "Application Prep — Document Checklist"}
               </h3>
               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
                 {completedCount} / {scheme.documents.length}
@@ -216,11 +231,17 @@ export default function SchemeDetailModal({
                             : "text-slate-800 dark:text-slate-200"
                         }`}
                       >
-                        {lang === "kn" ? doc.name_kn : doc.name_en}
+                        {getLocalizedDocumentName(doc, lang)}
                       </span>
                       {!doc.is_mandatory && (
                         <span className="ml-2 text-[11px] text-slate-500 dark:text-slate-400">
-                          ({lang === "kn" ? "ಐಚ್ಛಿಕ" : "Optional"})
+                          (
+                          {lang === "kn"
+                            ? "ಐಚ್ಛಿಕ"
+                            : lang === "hi"
+                              ? "वैकल्पिक"
+                              : "Optional"}
+                          )
                         </span>
                       )}
                     </div>
@@ -233,12 +254,14 @@ export default function SchemeDetailModal({
           {/* Application Procedure & Official Links */}
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              {lang === "kn" ? "ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ವಿಧಾನ" : "How to Apply"}
+              {lang === "kn"
+                ? "ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ವಿಧಾನ"
+                : lang === "hi"
+                  ? "आवेदन कैसे करें"
+                  : "How to Apply"}
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 sm:text-sm">
-              {lang === "kn"
-                ? scheme.application_procedure_kn
-                : scheme.application_procedure_en}
+              {st.procedure}
             </p>
           </div>
 
@@ -265,7 +288,9 @@ export default function SchemeDetailModal({
             >
               {lang === "kn"
                 ? "ಅಧಿಕೃತ ಪೋರ್ಟಲ್‌ಗೆ ಹೋಗಿ ↗"
-                : "Go to Official Portal ↗"}
+                : lang === "hi"
+                  ? "आधिकारिक पोर्टल पर जाएं ↗"
+                  : "Go to Official Portal ↗"}
             </a>
           </div>
         </div>

@@ -5,7 +5,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q") ?? undefined;
   const category = searchParams.get("category") ?? undefined;
-  const jurisdiction = searchParams.get("jurisdiction") ?? "karnataka";
+  const jurisdiction = searchParams.get("jurisdiction") ?? "all";
 
   const { schemes, source } = await searchSchemes({
     q,

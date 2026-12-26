@@ -1,53 +1,10 @@
-import type {
-  EligibilityRuleNode,
-  SchemeCategory,
-} from "@/types/database";
+import type { SeedScheme } from "@/data/schemes/types";
 
-export interface SeedSchemeDocument {
-  document_key: string;
-  name_kn: string;
-  name_en: string;
-  description_kn?: string;
-  description_en?: string;
-  is_mandatory: boolean;
-}
-
-export interface SeedSchemeSource {
-  title: string;
-  source_url: string;
-  source_type: string;
-  verified_at: string;
-}
-
-export interface SeedScheme {
-  id: string;
-  slug: string;
-  jurisdiction: "karnataka";
-  category: SchemeCategory;
-  name_kn: string;
-  name_en: string;
-  department_kn: string;
-  department_en: string;
-  benefit_summary_kn: string;
-  benefit_summary_en: string;
-  eligibility_summary_kn: string;
-  eligibility_summary_en: string;
-  exclusions_kn: string;
-  exclusions_en: string;
-  application_procedure_kn: string;
-  application_procedure_en: string;
-  official_application_url: string;
-  last_verified_at: string;
-  rule: {
-    rule_version: number;
-    is_verified: boolean;
-    verification_notes: string | null;
-    required_fields: string[];
-    rule_tree: EligibilityRuleNode;
-  };
-  documents: SeedSchemeDocument[];
-  sources: SeedSchemeSource[];
-}
+export type {
+  SeedScheme,
+  SeedSchemeDocument,
+  SeedSchemeSource,
+} from "@/data/schemes/types";
 
 export const KARNATAKA_SCHEMES: SeedScheme[] = [
   {

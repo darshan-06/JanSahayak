@@ -95,7 +95,11 @@ export async function speakKannadaText(
   const trimmed = text.trim().slice(0, 2500);
   const resolvedSpeaker =
     speaker ??
-    (languageCode === "en-IN" ? "aparna_en_companion" : "chaitra_kn_conversation");
+    (languageCode === "en-IN"
+      ? "aparna_en_companion"
+      : languageCode === "hi-IN"
+        ? "shreya_hi_conversational"
+        : "chaitra_kn_conversation");
 
   const res = await fetch(`${SARVAM_BASE_URL}/text-to-speech`, {
     method: "POST",
@@ -206,3 +210,109 @@ export async function chatWithSarvam(
 
   return (await res.json()) as SarvamChatResponse;
 }
+
+export interface DocumentJobSubmitResult {
+  job_id: string;
+  job_state?: string;
+}
+
+export interface DocumentJobStatusResult {
+  job_id: string;
+  job_state:
+    | "pending"
+    | "accepted"
+    | "running"
+    | "completed"
+    | "partially_completed"
+    | "failed"
+    | "rejected"
+    | string;
+  error_message?: string;
+}
+
+/**
+ * Submits a PDF or image to Sarvam Document AI (Sarvam Vision) for parsing.
+ */
+export async function submitDocumentParseJob(
+  fileBlob: Blob,
+  filename = "document.pdf"
+): Promise<DocumentJobSubmitResult> {
+  const apiKey = getSarvamApiKey();
+  const form = new FormData();
+  form.append("file", fileBlob, filename);
+
+  const res = await fetch(`${SARVAM_BASE_URL}/doc-ai/v1/job/parse`, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+    },
+    body: form,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new SarvamApiError(
+      `Sarvam Document AI submit failed (${res.status}): ${errText}`,
+      res.status
+    );
+  }
+
+  return (await res.json()) as DocumentJobSubmitResult;
+}
+
+/**
+ * Checks the status of a Sarvam Document AI job.
+ */
+export async function getDocumentJobStatus(
+  jobId: string
+): Promise<DocumentJobStatusResult> {
+  const apiKey = getSarvamApiKey();
+  const res = await fetch(
+    `${SARVAM_BASE_URL}/doc-ai/v1/job/${encodeURIComponent(jobId)}/status`,
+    {
+      method: "GET",
+      headers: {
+        "api-subscription-key": apiKey,
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new SarvamApiError(
+      `Sarvam Document AI status failed (${res.status}): ${errText}`,
+      res.status
+    );
+  }
+
+  return (await res.json()) as DocumentJobStatusResult;
+}
+
+/**
+ * Fetches structured JSON results for a completed Sarvam Document AI job.
+ */
+export async function getDocumentJobResults(
+  jobId: string
+): Promise<Record<string, unknown>> {
+  const apiKey = getSarvamApiKey();
+  const res = await fetch(
+    `${SARVAM_BASE_URL}/doc-ai/v1/job/${encodeURIComponent(jobId)}/results`,
+    {
+      method: "GET",
+      headers: {
+        "api-subscription-key": apiKey,
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new SarvamApiError(
+      `Sarvam Document AI results failed (${res.status}): ${errText}`,
+      res.status
+    );
+  }
+
+  return (await res.json()) as Record<string, unknown>;
+}
+

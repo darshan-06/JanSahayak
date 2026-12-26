@@ -1,12 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { SeedScheme } from "@/data/schemes/karnataka";
+import type {
+  AppLanguage,
+  GovernmentScope,
+  SeedScheme,
+} from "@/data/schemes/types";
 import type { EligibilityEvaluationResult } from "@/lib/eligibility/evaluator";
+import { getLocalizedSchemeText } from "@/lib/schemes/i18n";
 import SchemeDetailModal from "@/components/SchemeDetailModal";
 import VoiceAssistantPanel from "@/components/VoiceAssistantPanel";
+import DocumentUploadPanel, {
+  type ExtractedProfileFields,
+} from "@/components/DocumentUploadPanel";
 
-type Language = "kn" | "en";
 type Theme = "light" | "dark";
 
 interface HealthResponse {
@@ -21,29 +28,48 @@ interface EvaluationItem {
   evaluation: EligibilityEvaluationResult;
 }
 
-const COPY = {
+const COPY: Record<
+  AppLanguage,
+  {
+    brand: string;
+    brandSub: string;
+    regionBadge: string;
+    tagline: string;
+    greeting: string;
+    intro: string;
+    searchPlaceholder: string;
+    searchButton: string;
+    checkEligibilityBtn: string;
+    hideEligibilityBtn: string;
+    evaluateBtn: string;
+    clearProfileBtn: string;
+    viewDetails: string;
+    portalsHeading: string;
+    statusOnline: string;
+    statusChecking: string;
+    statusOffline: string;
+    noSchemes: string;
+    footerNote: string;
+  }
+> = {
   kn: {
     brand: "ಜನಸಹಾಯಕ",
     brandSub: "JanSahayak",
-    regionBadge: "ಕರ್ನಾಟಕ ಸರ್ಕಾರಿ ಸೇವೆಗಳು",
+    regionBadge: "ಕೇಂದ್ರ ಮತ್ತು ಕರ್ನಾಟಕ ಸರ್ಕಾರಿ ಸೇವೆಗಳು",
     tagline:
       "ನಿಮ್ಮ ಸರ್ಕಾರಿ ಸೌಲಭ್ಯಗಳನ್ನು ತಿಳಿಯಿರಿ, ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಿ, ಅರ್ಜಿಗೆ ಸಿದ್ಧರಾಗಿ.",
     greeting: "ನಮಸ್ಕಾರ! ನಿಮಗೆ ಯಾವ ಸರ್ಕಾರಿ ಸೌಲಭ್ಯ ಬೇಕು?",
     intro:
-      "ನಿಮ್ಮ ಅಗತ್ಯವನ್ನು ಹುಡುಕಿ ಅಥವಾ ನಿಮ್ಮ ವಿವರಗಳನ್ನು ನಮೂದಿಸಿ — ಪರಿಶೀಲಿಸಿದ ಕರ್ನಾಟಕ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು, ಅರ್ಹತೆ ಮತ್ತು ದಾಖಲೆ ಪಟ್ಟಿಯನ್ನು ತಕ್ಷಣ ಪಡೆಯಿರಿ.",
-    micTitle: "ಮಾತನಾಡಲು ಒತ್ತಿರಿ",
-    micSub: "ಕನ್ನಡ ಧ್ವನಿ ಸಹಾಯಕ (Saaras v4 ಮುಂದಿನ ಹಂತದಲ್ಲಿ)",
-    micNotice:
-      "ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆ (Saaras v4) ಮುಂದಿನ ಹಂತದಲ್ಲಿ ಸೇರ್ಪಡೆಯಾಗಲಿದೆ. ಸದ್ಯಕ್ಕೆ ಕೆಳಗೆ ಹುಡುಕಿ ಅಥವಾ ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಿ.",
-    searchPlaceholder: "ಯೋಜನೆ ಅಥವಾ ಸೌಲಭ್ಯವನ್ನು ಹುಡುಕಿ (ಉದಾ: ರೈತ, ವಿದ್ಯಾರ್ಥಿ, ಗೃಹ ಲಕ್ಷ್ಮಿ)...",
+      "ಕೇಂದ್ರ ಸರ್ಕಾರ ಮತ್ತು ಕರ್ನಾಟಕ ರಾಜ್ಯದ ಯೋಜನೆಗಳನ್ನು ಹುಡುಕಿ, ಧ್ವನಿ/ದಾಖಲೆ ಮೂಲಕ ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಿ ಮತ್ತು ದಾಖಲೆ ಪಟ್ಟಿಯನ್ನು ಪಡೆಯಿರಿ.",
+    searchPlaceholder:
+      "ಯೋಜನೆ ಹುಡುಕಿ (ಉದಾ: PM-KISAN, ಆಯುಷ್ಮಾನ್, ಗೃಹ ಲಕ್ಷ್ಮಿ, ರೈತ)...",
     searchButton: "ಹುಡುಕಿ",
     checkEligibilityBtn: "ತ್ವರಿತ ಅರ್ಹತೆ ಪರಿಶೀಲನೆ",
     hideEligibilityBtn: "ಫಾರ್ಮ್ ಮುಚ್ಚಿ",
     evaluateBtn: "ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಿ",
     clearProfileBtn: "ರೀಸೆಟ್",
-    schemesHeading: "ಪರಿಶೀಲಿಸಿದ ಕರ್ನಾಟಕ ಯೋಜನೆಗಳು",
     viewDetails: "ವಿವರಗಳು ಮತ್ತು ದಾಖಲೆ ಪಟ್ಟಿ →",
-    portalsHeading: "ಅಧಿಕೃತ ಕರ್ನಾಟಕ ಸರ್ಕಾರಿ ಪೋರ್ಟಲ್‌ಗಳು",
+    portalsHeading: "ಅಧಿಕೃತ ಸರ್ಕಾರಿ ಪೋರ್ಟಲ್‌ಗಳು",
     statusOnline: "ಸೇವೆ ಸಿದ್ಧವಾಗಿದೆ",
     statusChecking: "ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...",
     statusOffline: "ಸರ್ವರ್ ಸಂಪರ್ಕವಿಲ್ಲ",
@@ -51,29 +77,49 @@ const COPY = {
     footerNote:
       "ಜನಸಹಾಯಕ ಮಾಹಿತಿ ಮತ್ತು ಅರ್ಜಿ ಸಿದ್ಧತೆಗೆ ಸಹಾಯ ಮಾಡುತ್ತದೆ; ಅರ್ಜಿಗಳನ್ನು ಅಧಿಕೃತ ಸರ್ಕಾರಿ ಪೋರ್ಟಲ್‌ಗಳ ಮೂಲಕವೇ ಸಲ್ಲಿಸಬೇಕು.",
   },
+  hi: {
+    brand: "जनसहायक",
+    brandSub: "JanSahayak",
+    regionBadge: "केंद्र और कर्नाटक सरकारी सेवाएं",
+    tagline:
+      "अपनी सरकारी योजनाओं को जानें, पात्रता जांचें, आवेदन के लिए तैयार हों।",
+    greeting: "नमस्कार! आपको कौन-सी सरकारी योजना चाहिए?",
+    intro:
+      "केंद्र और राज्य सरकार की योजनाएं खोजें, आवाज़ या दस्तावेज़ से पात्रता जांचें और आवश्यक दस्तावेज़ों की सूची पाएं।",
+    searchPlaceholder:
+      "योजना खोजें (जैसे: PM-KISAN, आयुष्मान, उज्ज्वला, किसान, पेंशन)...",
+    searchButton: "खोजें",
+    checkEligibilityBtn: "त्वरित पात्रता जांच",
+    hideEligibilityBtn: "फ़ॉर्म बंद करें",
+    evaluateBtn: "पात्रता जांचें",
+    clearProfileBtn: "रीसेट",
+    viewDetails: "विवरण और दस्तावेज़ सूची →",
+    portalsHeading: "आधिकारिक सरकारी पोर्टल",
+    statusOnline: "API सक्रिय",
+    statusChecking: "जांच हो रही है...",
+    statusOffline: "API अनुपलब्ध",
+    noSchemes: "आपकी खोज से कोई योजना नहीं मिली।",
+    footerNote:
+      "जनसहायक योजना खोजने और दस्तावेज़ तैयार करने में मदद करता है; आवेदन आधिकारिक सरकारी पोर्टल पर ही जमा किए जाते हैं।",
+  },
   en: {
     brand: "JanSahayak",
     brandSub: "ಜನಸಹಾಯಕ",
-    regionBadge: "Karnataka Government Services",
+    regionBadge: "Central & Karnataka Government Services",
     tagline:
       "Understand your government benefits. Check eligibility. Get application-ready.",
     greeting: "Namaskara! Which government benefit do you need?",
     intro:
-      "Search schemes or enter your basic details to see verified Karnataka government benefits, deterministic eligibility checks, and document checklists.",
-    micTitle: "Tap to speak in Kannada",
-    micSub: "Kannada voice assistant (Saaras v4 coming next)",
-    micNotice:
-      "Kannada speech recognition (Saaras v4) will be connected in the next milestone. Meanwhile, search schemes or run an eligibility check below.",
+      "Search Central & State schemes, check eligibility via voice or document scan, and prepare your required document checklist.",
     searchPlaceholder:
-      "Search schemes or benefits (e.g., farmer, scholarship, Gruha Lakshmi)...",
+      "Search schemes (e.g., PM-KISAN, Ayushman, Gruha Lakshmi, pension)...",
     searchButton: "Search",
     checkEligibilityBtn: "Quick Eligibility Check",
     hideEligibilityBtn: "Hide Form",
     evaluateBtn: "Check Eligibility",
     clearProfileBtn: "Reset",
-    schemesHeading: "Verified Karnataka Schemes",
     viewDetails: "Details & Document Checklist →",
-    portalsHeading: "Official Karnataka Citizen Portals",
+    portalsHeading: "Official Government Citizen Portals",
     statusOnline: "API Connected",
     statusChecking: "Checking API...",
     statusOffline: "API Unavailable",
@@ -81,43 +127,78 @@ const COPY = {
     footerNote:
       "JanSahayak helps you discover schemes and prepare documents; final applications are submitted on official government portals.",
   },
-} as const;
+};
 
 const OFFICIAL_PORTALS = [
   {
+    scope: "central" as const,
+    name: "PM-KISAN",
+    knDesc: "ರೈತ ಸಮ್ಮಾನ್ ನಿಧಿ (₹6,000/ವರ್ಷ)",
+    hiDesc: "किसान सम्मान निधि (₹6,000/वर्ष)",
+    enDesc: "Farmer income support (₹6,000/yr)",
+    url: "https://pmkisan.gov.in/",
+  },
+  {
+    scope: "central" as const,
+    name: "Ayushman Bharat (PM-JAY)",
+    knDesc: "₹5 ಲಕ್ಷ ಆರೋಗ್ಯ ವಿಮೆ",
+    hiDesc: "₹5 लाख स्वास्थ्य बीमा",
+    enDesc: "₹5 lakh health cover",
+    url: "https://beneficiary.nha.gov.in/",
+  },
+  {
+    scope: "central" as const,
+    name: "PM Ujjwala Yojana",
+    knDesc: "ಉಚಿತ LPG ಸಂಪರ್ಕ",
+    hiDesc: "मुफ्त LPG गैस कनेक्शन",
+    enDesc: "Free LPG connection",
+    url: "https://www.pmuy.gov.in/",
+  },
+  {
+    scope: "central" as const,
+    name: "JanSuraksha (APY)",
+    knDesc: "ಅಟಲ್ ಪಿಂಚಣಿ ಮತ್ತು ಸುರಕ್ಷಾ",
+    hiDesc: "अटल पेंशन एवं सुरक्षा योजनाएं",
+    enDesc: "Atal Pension & social security",
+    url: "https://jansuraksha.gov.in/",
+  },
+  {
+    scope: "karnataka" as const,
     name: "Seva One (Namma Seve)",
     knDesc: "1,086+ ಸಂಯೋಜಿತ ಸೇವೆಗಳು",
+    hiDesc: "1,086+ एकीकृत सेवाएं",
     enDesc: "1,086+ integrated citizen services",
     url: "https://sevaone.karnataka.gov.in/",
   },
   {
+    scope: "karnataka" as const,
     name: "Seva Sindhu Guarantees",
     knDesc: "ಗೃಹ ಲಕ್ಷ್ಮಿ, ಗೃಹ ಜ್ಯೋತಿ, ಯುವ ನಿಧಿ",
+    hiDesc: "गृह लक्ष्मी, गृह ज्योति, युवा निधि",
     enDesc: "Gruha Lakshmi, Gruha Jyothi, Yuva Nidhi",
     url: "https://sevasindhugs.karnataka.gov.in/",
   },
   {
+    scope: "karnataka" as const,
     name: "Nadakacheri",
-    knDesc: "ಜಾತಿ, ಆದಾಯ ಮತ್ತು ವಾಸಸ್ಥಳ ಪ್ರಮಾಣಪತ್ರ",
-    enDesc: "Caste, Income & Residence Certificates",
+    knDesc: "ಜಾತಿ, ಆದಾಯ ಪ್ರಮಾಣಪತ್ರ",
+    hiDesc: "जाति एवं आय प्रमाण पत्र",
+    enDesc: "Caste & Income Certificates",
     url: "https://nadakacheri.karnataka.gov.in/",
   },
   {
-    name: "RaithaMitra",
-    knDesc: "ಕೃಷಿ ಇಲಾಖೆ ಮತ್ತು ರೈತ ಯೋಜನೆಗಳು",
-    enDesc: "Agriculture Dept & farmer benefits",
-    url: "https://raitamitra.karnataka.gov.in/",
-  },
-  {
+    scope: "karnataka" as const,
     name: "State Scholarship Portal (SSP)",
     knDesc: "ವಿದ್ಯಾಸಿರಿ ಮತ್ತು ರೈತ ವಿದ್ಯಾನಿಧಿ",
+    hiDesc: "विद्यासिरी और रैता विद्या निधि",
     enDesc: "Vidyasiri & Raitha Vidya Nidhi",
     url: "https://ssp.postmatric.karnataka.gov.in/",
   },
 ];
 
 export default function HomeClient() {
-  const [lang, setLang] = useState<Language>("kn");
+  const [lang, setLang] = useState<AppLanguage>("kn");
+  const [jurisdiction, setJurisdiction] = useState<GovernmentScope>("all");
   const [health, setHealth] = useState<"checking" | "ok" | "error">("checking");
   const [query, setQuery] = useState("");
   const [schemes, setSchemes] = useState<SeedScheme[]>([]);
@@ -170,50 +251,70 @@ export default function HomeClient() {
     };
   }, []);
 
-  const fetchSchemes = useCallback(async (qText: string) => {
-    setLoadingSchemes(true);
-    setHasResultsView(true);
-    try {
-      const params = new URLSearchParams({ jurisdiction: "karnataka" });
-      if (qText.trim()) params.set("q", qText.trim());
-      const res = await fetch(`/api/v1/schemes?${params.toString()}`);
-      const data = (await res.json()) as { schemes?: SeedScheme[] };
-      setSchemes(data.schemes ?? []);
-    } catch {
-      setSchemes([]);
-    } finally {
-      setLoadingSchemes(false);
-    }
-  }, []);
+  const fetchSchemes = useCallback(
+    async (qText: string, scope: GovernmentScope = jurisdiction) => {
+      setLoadingSchemes(true);
+      setHasResultsView(true);
+      try {
+        const params = new URLSearchParams({ jurisdiction: scope });
+        if (qText.trim()) params.set("q", qText.trim());
+        const res = await fetch(`/api/v1/schemes?${params.toString()}`);
+        const data = (await res.json()) as { schemes?: SeedScheme[] };
+        setSchemes(data.schemes ?? []);
+      } catch {
+        setSchemes([]);
+      } finally {
+        setLoadingSchemes(false);
+      }
+    },
+    [jurisdiction]
+  );
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
-    fetchSchemes(query);
+    fetchSchemes(query, jurisdiction);
   };
 
-  const handleEvaluate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const evaluateProfile = async (
+    overrides?: Partial<{
+      occupation: string;
+      gender: string;
+      age: string;
+      rationCardType: string;
+      annualIncome: string;
+      categoryTag?: string;
+      district?: string;
+    }>
+  ) => {
+    const occ = overrides?.occupation ?? occupation;
+    const gen = overrides?.gender ?? gender;
+    const ageVal = overrides?.age ?? age;
+    const ration = overrides?.rationCardType ?? rationCardType;
+    const inc = overrides?.annualIncome ?? annualIncome;
+
     setEvaluating(true);
     try {
-      const parsedAge = age ? Number(age) : undefined;
-      const parsedIncome = annualIncome ? Number(annualIncome) : undefined;
+      const parsedAge = ageVal ? Number(ageVal) : undefined;
+      const parsedIncome = inc ? Number(inc) : undefined;
 
       const res = await fetch("/api/v1/eligibility/evaluate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          jurisdiction: "karnataka",
+          jurisdiction,
           profile: {
-            occupation: occupation || undefined,
-            gender: gender || undefined,
+            occupation: occ || undefined,
+            gender: gen || undefined,
             age: Number.isFinite(parsedAge) ? parsedAge : undefined,
             annual_income_inr: Number.isFinite(parsedIncome)
               ? parsedIncome
               : undefined,
+            category_tag: overrides?.categoryTag,
+            district: overrides?.district,
             attributes: {
-              ration_card_type: rationCardType || undefined,
-              is_farmer_family: occupation === "farmer" ? true : undefined,
+              ration_card_type: ration || undefined,
+              is_farmer_family: occ === "farmer" ? true : undefined,
               is_cooperative_member: isCoopMember ? true : undefined,
               is_govt_employee: false,
             },
@@ -227,13 +328,48 @@ export default function HomeClient() {
       }
       setEvaluations(map);
       if (schemes.length === 0) {
-        await fetchSchemes("");
+        await fetchSchemes("", jurisdiction);
       } else {
         setHasResultsView(true);
       }
     } finally {
       setEvaluating(false);
     }
+  };
+
+  const handleEvaluate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await evaluateProfile();
+  };
+
+  const handleApplyExtractedFields = async (
+    fields: ExtractedProfileFields
+  ) => {
+    const nextOccupation = fields.occupation ?? occupation;
+    const nextGender = fields.gender ?? gender;
+    const nextAge = fields.age !== undefined ? String(fields.age) : age;
+    const nextRation = fields.ration_card_type ?? rationCardType;
+    const nextIncome =
+      fields.annual_income_inr !== undefined
+        ? String(fields.annual_income_inr)
+        : annualIncome;
+
+    setOccupation(nextOccupation);
+    setGender(nextGender);
+    setAge(nextAge);
+    setRationCardType(nextRation);
+    setAnnualIncome(nextIncome);
+    setShowProfileForm(true);
+
+    await evaluateProfile({
+      occupation: nextOccupation,
+      gender: nextGender,
+      age: nextAge,
+      rationCardType: nextRation,
+      annualIncome: nextIncome,
+      categoryTag: fields.category_tag,
+      district: fields.district,
+    });
   };
 
   const handleResetProfile = () => {
@@ -246,21 +382,25 @@ export default function HomeClient() {
     setEvaluations({});
   };
 
+  const visiblePortals = OFFICIAL_PORTALS.filter(
+    (p) => jurisdiction === "all" || p.scope === jurisdiction
+  );
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f7faf8] dark:bg-[#0a100d] transition-colors">
       {/* Top Civic Header */}
       <header className="sticky top-0 z-20 border-b border-emerald-900/10 bg-white/95 backdrop-blur dark:border-emerald-500/15 dark:bg-[#0f1814]/95">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white font-bold text-lg shadow-sm dark:bg-emerald-600">
-              ಜ
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white font-bold text-lg shadow-sm dark:bg-emerald-600">
+              {lang === "hi" ? "ज" : lang === "en" ? "J" : "ಜ"}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-lg">
                   {t.brand}
                 </span>
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="hidden sm:inline text-xs font-medium text-slate-500 dark:text-slate-400">
                   {t.brandSub}
                 </span>
               </div>
@@ -270,9 +410,9 @@ export default function HomeClient() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2">
             <div
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
               title="Backend health status"
             >
               <span
@@ -335,28 +475,26 @@ export default function HomeClient() {
               aria-label="Language selector"
               className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
             >
-              <button
-                type="button"
-                onClick={() => setLang("kn")}
-                className={`rounded-md px-2.5 py-1.5 transition-colors ${
-                  lang === "kn"
-                    ? "bg-white text-emerald-800 shadow-xs dark:bg-slate-900 dark:text-emerald-400"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-                }`}
-              >
-                ಕನ್ನಡ
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang("en")}
-                className={`rounded-md px-2.5 py-1.5 transition-colors ${
-                  lang === "en"
-                    ? "bg-white text-emerald-800 shadow-xs dark:bg-slate-900 dark:text-emerald-400"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-                }`}
-              >
-                English
-              </button>
+              {(
+                [
+                  { code: "kn", label: "ಕನ್ನಡ" },
+                  { code: "hi", label: "हिंदी" },
+                  { code: "en", label: "English" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.code}
+                  type="button"
+                  onClick={() => setLang(item.code)}
+                  className={`rounded-md px-2 py-1.5 transition-colors sm:px-2.5 ${
+                    lang === item.code
+                      ? "bg-white text-emerald-800 shadow-xs dark:bg-slate-900 dark:text-emerald-400"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -371,53 +509,258 @@ export default function HomeClient() {
           </p>
         </div>
 
-        {/* Hero: Live Search + Quick Eligibility + Sarvam Voice Assistant */}
+        {/* Hero: Scope Selector + Search + Eligibility + Voice + Document AI */}
         <section
           aria-labelledby="hero-heading"
           className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#111b16] sm:p-7"
         >
-          <div>
-            <h1
-              id="hero-heading"
-              className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl"
-            >
-              {t.greeting}
-            </h1>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              {t.intro}
-            </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h1
+                id="hero-heading"
+                className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl"
+              >
+                {t.greeting}
+              </h1>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                {t.intro}
+              </p>
+            </div>
 
-            {/* Search Bar */}
-            <form onSubmit={handleSearchSubmit} className="mt-4">
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t.searchPlaceholder}
-                  className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-500"
-                />
+            {/* Government Scope Selector */}
+            <div
+              role="group"
+              aria-label="Government scope"
+              className="inline-flex shrink-0 self-start rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+            >
+              {(
+                [
+                  {
+                    id: "all",
+                    kn: "ಎಲ್ಲಾ",
+                    hi: "सभी",
+                    en: "All Govts",
+                  },
+                  {
+                    id: "central",
+                    kn: "ಕೇಂದ್ರ",
+                    hi: "केंद्र",
+                    en: "Central",
+                  },
+                  {
+                    id: "karnataka",
+                    kn: "ಕರ್ನಾಟಕ",
+                    hi: "कर्नाटक",
+                    en: "Karnataka",
+                  },
+                ] as const
+              ).map((item) => (
                 <button
-                  type="submit"
-                  className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                >
-                  {t.searchButton}
-                </button>
-                <button
+                  key={item.id}
                   type="button"
-                  onClick={() => setShowProfileForm((v) => !v)}
-                  className="rounded-xl border border-emerald-700/30 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+                  onClick={() => {
+                    setJurisdiction(item.id);
+                    if (hasResultsView) {
+                      fetchSchemes(query, item.id);
+                    }
+                  }}
+                  className={`rounded-md px-2.5 py-1.5 transition-colors ${
+                    jurisdiction === item.id
+                      ? "bg-white text-emerald-800 shadow-xs dark:bg-slate-900 dark:text-emerald-400"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                  }`}
                 >
-                  {showProfileForm
-                    ? t.hideEligibilityBtn
-                    : t.checkEligibilityBtn}
+                  {lang === "kn" ? item.kn : lang === "hi" ? item.hi : item.en}
                 </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Search Bar */}
+          <form onSubmit={handleSearchSubmit} className="mt-4">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-500"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+              >
+                {t.searchButton}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowProfileForm((v) => !v)}
+                className="rounded-xl border border-emerald-700/30 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+              >
+                {showProfileForm
+                  ? t.hideEligibilityBtn
+                  : t.checkEligibilityBtn}
+              </button>
+            </div>
+          </form>
+
+          {/* Quick Citizen Eligibility Form */}
+          {showProfileForm && (
+            <form
+              onSubmit={handleEvaluate}
+              className="mt-5 border-t border-slate-200 pt-5 dark:border-slate-800"
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:grid-cols-5">
+                <select
+                  value={occupation}
+                  onChange={(e) => setOccupation(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="">
+                    {lang === "kn"
+                      ? "ವೃತ್ತಿ (ಐಚ್ಛಿಕ)"
+                      : lang === "hi"
+                        ? "व्यवसाय (वैकल्पिक)"
+                        : "Occupation"}
+                  </option>
+                  <option value="farmer">
+                    {lang === "kn" ? "ರೈತರು" : lang === "hi" ? "किसान" : "Farmer"}
+                  </option>
+                  <option value="student">
+                    {lang === "kn"
+                      ? "ವಿದ್ಯಾರ್ಥಿ"
+                      : lang === "hi"
+                        ? "छात्र"
+                        : "Student"}
+                  </option>
+                  <option value="unemployed">
+                    {lang === "kn"
+                      ? "ನಿರುದ್ಯೋಗಿ"
+                      : lang === "hi"
+                        ? "बेरोज़गार"
+                        : "Unemployed"}
+                  </option>
+                  <option value="homemaker">
+                    {lang === "kn"
+                      ? "ಗೃಹಿಣಿ"
+                      : lang === "hi"
+                        ? "गृहिणी"
+                        : "Homemaker"}
+                  </option>
+                </select>
+
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="">
+                    {lang === "kn" ? "ಲಿಂಗ" : lang === "hi" ? "लिंग" : "Gender"}
+                  </option>
+                  <option value="female">
+                    {lang === "kn" ? "ಮಹಿಳೆ" : lang === "hi" ? "महिला" : "Female"}
+                  </option>
+                  <option value="male">
+                    {lang === "kn" ? "ಪುರುಷ" : lang === "hi" ? "पुरुष" : "Male"}
+                  </option>
+                  <option value="transgender">
+                    {lang === "kn"
+                      ? "ಲಿಂಗತ್ವ ಅಲ್ಪಸಂಖ್ಯಾತರು"
+                      : lang === "hi"
+                        ? "ट्रांसजेंडर"
+                        : "Transgender"}
+                  </option>
+                </select>
+
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  value={age}
+                  onChange={(e) => setAge(e.target.value)}
+                  placeholder={
+                    lang === "kn"
+                      ? "ವಯಸ್ಸು (ಉದಾ: 66)"
+                      : lang === "hi"
+                        ? "आयु (उदा. 66)"
+                        : "Age (e.g. 66)"
+                  }
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+
+                <select
+                  value={rationCardType}
+                  onChange={(e) => setRationCardType(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="">
+                    {lang === "kn"
+                      ? "ಪಡಿತರ ಚೀಟಿ"
+                      : lang === "hi"
+                        ? "राशन कार्ड"
+                        : "Ration Card"}
+                  </option>
+                  <option value="BPL">BPL</option>
+                  <option value="AAY">AAY (Antyodaya)</option>
+                  <option value="APL">APL</option>
+                </select>
+
+                <input
+                  type="number"
+                  min={0}
+                  value={annualIncome}
+                  onChange={(e) => setAnnualIncome(e.target.value)}
+                  placeholder={
+                    lang === "kn"
+                      ? "ವಾರ್ಷಿಕ ಆದಾಯ (₹)"
+                      : lang === "hi"
+                        ? "वार्षिक आय (₹)"
+                        : "Annual Income (₹)"
+                  }
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={isCoopMember}
+                    onChange={(e) => setIsCoopMember(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-700"
+                  />
+                  <span>
+                    {lang === "kn"
+                      ? "ಸಹಕಾರಿ ಸಂಘ / SHG ಸದಸ್ಯರು"
+                      : lang === "hi"
+                        ? "सहकारी समिति / SHG सदस्य"
+                        : "Cooperative Society / SHG Member"}
+                  </span>
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResetProfile}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {t.clearProfileBtn}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={evaluating}
+                    className="rounded-lg bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-600"
+                  >
+                    {evaluating ? "..." : t.evaluateBtn}
+                  </button>
+                </div>
               </div>
             </form>
-          </div>
+          )}
 
           <VoiceAssistantPanel
             lang={lang}
+            jurisdiction={jurisdiction}
             profile={{
               jurisdiction: "karnataka",
               occupation: occupation || undefined,
@@ -444,126 +787,13 @@ export default function HomeClient() {
             }}
           />
 
-          {/* Quick Citizen Eligibility Form */}
-          {showProfileForm && (
-            <form
-              onSubmit={handleEvaluate}
-              className="mt-5 border-t border-slate-200 pt-5 dark:border-slate-800"
-            >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:grid-cols-5">
-                <select
-                  value={occupation}
-                  onChange={(e) => setOccupation(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                >
-                  <option value="">
-                    {lang === "kn" ? "ವೃತ್ತಿ (ಐಚ್ಛಿಕ)" : "Occupation"}
-                  </option>
-                  <option value="farmer">
-                    {lang === "kn" ? "ರೈತರು" : "Farmer"}
-                  </option>
-                  <option value="student">
-                    {lang === "kn" ? "ವಿದ್ಯಾರ್ಥಿ" : "Student"}
-                  </option>
-                  <option value="unemployed">
-                    {lang === "kn" ? "ನಿರುದ್ಯೋಗಿ" : "Unemployed"}
-                  </option>
-                  <option value="homemaker">
-                    {lang === "kn" ? "ಗೃಹಿಣಿ" : "Homemaker"}
-                  </option>
-                </select>
-
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                >
-                  <option value="">
-                    {lang === "kn" ? "ಲಿಂಗ" : "Gender"}
-                  </option>
-                  <option value="female">
-                    {lang === "kn" ? "ಮಹಿಳೆ" : "Female"}
-                  </option>
-                  <option value="male">
-                    {lang === "kn" ? "ಪುರುಷ" : "Male"}
-                  </option>
-                  <option value="transgender">
-                    {lang === "kn" ? "ಲಿಂಗತ್ವ ಅಲ್ಪಸಂಖ್ಯಾತರು" : "Transgender"}
-                  </option>
-                </select>
-
-                <input
-                  type="number"
-                  min={0}
-                  max={120}
-                  value={age}
-                  onChange={(e) => setAge(e.target.value)}
-                  placeholder={lang === "kn" ? "ವಯಸ್ಸು (ಉದಾ: 66)" : "Age (e.g. 66)"}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
-
-                <select
-                  value={rationCardType}
-                  onChange={(e) => setRationCardType(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                >
-                  <option value="">
-                    {lang === "kn" ? "ಪಡಿತರ ಚೀಟಿ" : "Ration Card"}
-                  </option>
-                  <option value="BPL">BPL</option>
-                  <option value="AAY">AAY (Antyodaya)</option>
-                  <option value="APL">APL</option>
-                </select>
-
-                <input
-                  type="number"
-                  min={0}
-                  value={annualIncome}
-                  onChange={(e) => setAnnualIncome(e.target.value)}
-                  placeholder={
-                    lang === "kn" ? "ವಾರ್ಷಿಕ ಆದಾಯ (₹)" : "Annual Income (₹)"
-                  }
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={isCoopMember}
-                    onChange={(e) => setIsCoopMember(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-700"
-                  />
-                  <span>
-                    {lang === "kn"
-                      ? "ಸಹಕಾರಿ ಸಂಘ / SHG ಸದಸ್ಯರು"
-                      : "Cooperative Society / SHG Member"}
-                  </span>
-                </label>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleResetProfile}
-                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    {t.clearProfileBtn}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={evaluating}
-                    className="rounded-lg bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-600"
-                  >
-                    {evaluating ? "..." : t.evaluateBtn}
-                  </button>
-                </div>
-              </div>
-            </form>
-          )}
+          <DocumentUploadPanel
+            lang={lang}
+            onApplyExtractedFields={handleApplyExtractedFields}
+          />
         </section>
 
-        {/* Matched / Searched Schemes (shown only after search, eligibility check, or voice match) */}
+        {/* Matched / Searched Schemes */}
         {hasResultsView && (
           <section aria-labelledby="schemes-heading" className="mt-6">
             <div className="mb-3 flex items-center justify-between">
@@ -571,7 +801,11 @@ export default function HomeClient() {
                 id="schemes-heading"
                 className="text-base font-bold text-slate-900 dark:text-slate-100"
               >
-                {lang === "kn" ? "ಸೂಕ್ತ ಯೋಜನೆಗಳು" : "Matching Schemes"}
+                {lang === "kn"
+                  ? "ಸೂಕ್ತ ಯೋಜನೆಗಳು"
+                  : lang === "hi"
+                    ? "उपयुक्त योजनाएं"
+                    : "Matching Schemes"}
               </h2>
               <button
                 type="button"
@@ -581,98 +815,124 @@ export default function HomeClient() {
                 }}
                 className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
               >
-                {lang === "kn" ? "ತೆರವುಗೊಳಿಸಿ" : "Clear"}
+                {lang === "kn"
+                  ? "ತೆರವುಗೊಳಿಸಿ"
+                  : lang === "hi"
+                    ? "साफ़ करें"
+                    : "Clear"}
               </button>
             </div>
 
-          {loadingSchemes ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3].map((n) => (
-                <div
-                  key={n}
-                  className="h-44 animate-pulse rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#111b16]"
-                />
-              ))}
-            </div>
-          ) : schemes.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#111b16] dark:text-slate-400">
-              {t.noSchemes}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {schemes.map((scheme) => {
-                const evalResult = evaluations[scheme.id];
-                return (
-                  <article
-                    key={scheme.id}
-                    className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-emerald-400 dark:border-slate-800 dark:bg-[#111b16] dark:hover:border-emerald-700"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {scheme.category.replace("_", " ")}
-                        </span>
-                        {evalResult && (
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                              evalResult.outcome === "eligible"
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300"
-                                : evalResult.outcome === "not_eligible"
-                                  ? "bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300"
-                                  : "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
-                            }`}
-                          >
-                            {evalResult.outcome === "eligible"
-                              ? lang === "kn"
-                                ? "ಅರ್ಹರು"
-                                : "Eligible"
-                              : evalResult.outcome === "not_eligible"
-                                ? lang === "kn"
-                                  ? "ಅರ್ಹರಲ್ಲ"
-                                  : "Not Eligible"
-                                : lang === "kn"
-                                  ? "ಮಾಹಿತಿ ಬೇಕು"
-                                  : "Needs Info"}
+            {loadingSchemes ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="h-44 animate-pulse rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#111b16]"
+                  />
+                ))}
+              </div>
+            ) : schemes.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-[#111b16] dark:text-slate-400">
+                {t.noSchemes}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {schemes.map((scheme) => {
+                  const evalResult = evaluations[scheme.id];
+                  const st = getLocalizedSchemeText(scheme, lang);
+                  const govLabel =
+                    scheme.jurisdiction === "central"
+                      ? lang === "kn"
+                        ? "ಕೇಂದ್ರ ಸರ್ಕಾರ"
+                        : lang === "hi"
+                          ? "केंद्र सरकार"
+                          : "Central Govt"
+                      : lang === "kn"
+                        ? "ಕರ್ನಾಟಕ"
+                        : lang === "hi"
+                          ? "कर्नाटक"
+                          : "Karnataka";
+
+                  return (
+                    <article
+                      key={scheme.id}
+                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-emerald-400 dark:border-slate-800 dark:bg-[#111b16] dark:hover:border-emerald-700"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            {govLabel}
                           </span>
-                        )}
+                          {evalResult && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                evalResult.outcome === "eligible"
+                                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300"
+                                  : evalResult.outcome === "not_eligible"
+                                    ? "bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300"
+                                    : "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
+                              }`}
+                            >
+                              {evalResult.outcome === "eligible"
+                                ? lang === "kn"
+                                  ? "ಅರ್ಹರು"
+                                  : lang === "hi"
+                                    ? "पात्र"
+                                    : "Eligible"
+                                : evalResult.outcome === "not_eligible"
+                                  ? lang === "kn"
+                                    ? "ಅರ್ಹರಲ್ಲ"
+                                    : lang === "hi"
+                                      ? "अपात्र"
+                                      : "Not Eligible"
+                                  : lang === "kn"
+                                    ? "ಮಾಹಿತಿ ಬೇಕು"
+                                    : lang === "hi"
+                                      ? "जानकारी चाहिए"
+                                      : "Needs Info"}
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="mt-2.5 text-base font-bold text-slate-900 dark:text-slate-100">
+                          {st.name}
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {st.secondaryName}
+                        </p>
+
+                        <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300 line-clamp-3">
+                          {st.benefit}
+                        </p>
                       </div>
 
-                      <h3 className="mt-2.5 text-base font-bold text-slate-900 dark:text-slate-100">
-                        {lang === "kn" ? scheme.name_kn : scheme.name_en}
-                      </h3>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {lang === "kn" ? scheme.name_en : scheme.name_kn}
-                      </p>
-
-                      <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300 line-clamp-3">
-                        {lang === "kn"
-                          ? scheme.benefit_summary_kn
-                          : scheme.benefit_summary_en}
-                      </p>
-                    </div>
-
-                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">
-                      <span className="text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">
-                        {scheme.documents.length}{" "}
-                        {lang === "kn" ? "ದಾಖಲೆಗಳು" : "docs"}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setActiveScheme(scheme)}
-                        className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 dark:text-emerald-400 dark:hover:text-emerald-300"
-                      >
-                        {t.viewDetails}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">
+                        <span className="text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">
+                          {scheme.documents.length}{" "}
+                          {lang === "kn"
+                            ? "ದಾಖಲೆಗಳು"
+                            : lang === "hi"
+                              ? "दस्तावेज़"
+                              : "docs"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setActiveScheme(scheme)}
+                          className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 dark:text-emerald-400 dark:hover:text-emerald-300"
+                        >
+                          {t.viewDetails}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
 
-        {/* Official Karnataka Portals Strip */}
+        {/* Official Portals Strip */}
         <section aria-labelledby="portals-heading" className="mt-10">
           <h2
             id="portals-heading"
@@ -680,8 +940,8 @@ export default function HomeClient() {
           >
             {t.portalsHeading}
           </h2>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-            {OFFICIAL_PORTALS.map((portal) => (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {visiblePortals.map((portal) => (
               <a
                 key={portal.url}
                 href={portal.url}
@@ -698,7 +958,11 @@ export default function HomeClient() {
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  {lang === "kn" ? portal.knDesc : portal.enDesc}
+                  {lang === "kn"
+                    ? portal.knDesc
+                    : lang === "hi"
+                      ? portal.hiDesc
+                      : portal.enDesc}
                 </p>
               </a>
             ))}
@@ -711,7 +975,7 @@ export default function HomeClient() {
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-4 text-center text-xs text-slate-500 dark:text-slate-400 sm:flex-row sm:px-6 sm:text-left">
           <p>{t.footerNote}</p>
           <span className="shrink-0 font-medium text-slate-400 dark:text-slate-500">
-            v0.1.0 · {health === "ok" ? "API OK" : "API"}
+            v0.2.0 · {health === "ok" ? "API OK" : "API"}
           </span>
         </div>
       </footer>

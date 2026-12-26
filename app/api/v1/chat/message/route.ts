@@ -15,12 +15,17 @@ import {
   getSchemeByIdOrSlug,
   searchSchemes,
 } from "@/lib/schemes/repository";
-import type { SeedScheme } from "@/data/schemes/karnataka";
+import type {
+  AppLanguage,
+  GovernmentScope,
+  SeedScheme,
+} from "@/data/schemes/types";
 
 interface ChatRequestBody {
   message?: string;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
-  language?: "kn" | "en";
+  language?: AppLanguage;
+  jurisdiction?: GovernmentScope;
   profile?: CitizenContext;
 }
 
@@ -104,11 +109,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const lang = body.language === "en" ? "en" : "kn";
+  const lang: AppLanguage =
+    body.language === "en" ? "en" : body.language === "hi" ? "hi" : "kn";
+  const scope: GovernmentScope = body.jurisdiction ?? "all";
+
   const systemPrompt =
     lang === "kn"
-      ? "ನೀವು ಜನಸಹಾಯಕ (JanSahayak) — ಕರ್ನಾಟಕ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳ ಸಹಾಯಕ. ಸರಳ ಮತ್ತು ಸ್ಪಷ್ಟ ಕನ್ನಡದಲ್ಲಿ ಉತ್ತರಿಸಿ. ಯೋಜನೆಗಳನ್ನು ಹುಡುಕಲು search_schemes ಮತ್ತು ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಲು evaluate_eligibility ಟೂಲ್‌ಗಳನ್ನು ಬಳಸಿ. ಅರ್ಹತೆಯನ್ನು ನೀವೇ ಊಹಿಸಬೇಡಿ; ಯಾವಾಗಲೂ evaluate_eligibility ಫಲಿತಾಂಶವನ್ನು ಆಧರಿಸಿ. ಮಾಹಿತಿ ಕೊರತೆಯಿದ್ದರೆ 1–2 ಸ್ಪಷ್ಟ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಿ."
-      : "You are JanSahayak, a helpful Karnataka government scheme assistant. Respond clearly and concisely. Always use search_schemes to find schemes and evaluate_eligibility to check eligibility deterministically—never invent eligibility decisions. If details are missing, ask 1–2 clear follow-up questions.";
+      ? "ನೀವು ಜನಸಹಾಯಕ (JanSahayak) — ಕರ್ನಾಟಕ ಮತ್ತು ಕೇಂದ್ರ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳ ಸಹಾಯಕ. ಸರಳ ಮತ್ತು ಸ್ಪಷ್ಟ ಕನ್ನಡದಲ್ಲಿ ಉತ್ತರಿಸಿ. ಯೋಜನೆಗಳನ್ನು ಹುಡುಕಲು search_schemes ಮತ್ತು ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಲು evaluate_eligibility ಟೂಲ್‌ಗಳನ್ನು ಬಳಸಿ. ಅರ್ಹತೆಯನ್ನು ನೀವೇ ಊಹಿಸಬೇಡಿ; ಯಾವಾಗಲೂ evaluate_eligibility ಫಲಿತಾಂಶವನ್ನು ಆಧರಿಸಿ. ಮಾಹಿತಿ ಕೊರತೆಯಿದ್ದರೆ 1–2 ಸ್ಪಷ್ಟ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಿ."
+      : lang === "hi"
+        ? "आप जनसहायक (JanSahayak) हैं — भारत की केंद्र सरकार और कर्नाटक राज्य की सरकारी योजनाओं के सहायक। सरल और स्पष्ट हिंदी में उत्तर दें। योजनाओं को खोजने के लिए search_schemes और पात्रता जांचने के लिए evaluate_eligibility टूल का उपयोग करें। कभी भी पात्रता का अनुमान न लगाएं; हमेशा evaluate_eligibility के परिणाम के आधार पर ही बताएं। जानकारी कम होने पर 1–2 स्पष्ट प्रश्न पूछें।"
+        : "You are JanSahayak, a helpful assistant for Central Government of India and Karnataka State welfare schemes. Respond clearly and concisely. Always use search_schemes to find schemes and evaluate_eligibility to check eligibility deterministically—never invent eligibility decisions. If details are missing, ask 1–2 clear follow-up questions.";
 
   const messages: SarvamChatMessage[] = [
     { role: "system", content: systemPrompt },
@@ -152,7 +162,7 @@ export async function POST(request: NextRequest) {
             q: typeof args.query === "string" ? args.query : undefined,
             category:
               typeof args.category === "string" ? args.category : undefined,
-            jurisdiction: "karnataka",
+            jurisdiction: scope,
           });
           for (const s of schemes) matchedSchemesMap.set(s.id, s);
 
@@ -162,10 +172,13 @@ export async function POST(request: NextRequest) {
             content: JSON.stringify(
               schemes.map((s) => ({
                 slug: s.slug,
+                jurisdiction: s.jurisdiction,
                 name_kn: s.name_kn,
+                name_hi: s.name_hi,
                 name_en: s.name_en,
                 category: s.category,
                 benefit_summary_kn: s.benefit_summary_kn,
+                benefit_summary_hi: s.benefit_summary_hi,
                 benefit_summary_en: s.benefit_summary_en,
                 official_application_url: s.official_application_url,
                 required_documents: s.documents.map((d) => d.name_en),
@@ -212,7 +225,7 @@ export async function POST(request: NextRequest) {
             }
           } else {
             const { schemes } = await searchSchemes({
-              jurisdiction: "karnataka",
+              jurisdiction: scope,
             });
             const summary = schemes.map((scheme) => {
               const ev = evaluateEligibilityRule(scheme.rule, mergedProfile);

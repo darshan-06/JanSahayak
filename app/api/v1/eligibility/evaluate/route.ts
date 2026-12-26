@@ -26,8 +26,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const scope = body.jurisdiction ?? "all";
   const profile: CitizenContext = {
-    jurisdiction: body.jurisdiction ?? "karnataka",
+    jurisdiction: "karnataka",
     ...(body.profile ?? {}),
   };
 
@@ -47,7 +48,9 @@ export async function POST(request: NextRequest) {
         {
           scheme_id: scheme.id,
           slug: scheme.slug,
+          jurisdiction: scheme.jurisdiction,
           name_kn: scheme.name_kn,
+          name_hi: scheme.name_hi,
           name_en: scheme.name_en,
           category: scheme.category,
           official_application_url: scheme.official_application_url,
@@ -59,13 +62,15 @@ export async function POST(request: NextRequest) {
 
   const { schemes, source } = await searchSchemes({
     category: body.category,
-    jurisdiction: profile.jurisdiction ?? "karnataka",
+    jurisdiction: scope,
   });
 
   const results = schemes.map((scheme) => ({
     scheme_id: scheme.id,
     slug: scheme.slug,
+    jurisdiction: scheme.jurisdiction,
     name_kn: scheme.name_kn,
+    name_hi: scheme.name_hi,
     name_en: scheme.name_en,
     category: scheme.category,
     official_application_url: scheme.official_application_url,
