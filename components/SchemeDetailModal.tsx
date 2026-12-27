@@ -7,6 +7,7 @@ import {
   getLocalizedDocumentName,
   getLocalizedSchemeText,
 } from "@/lib/schemes/i18n";
+import TranslateWidget from "@/components/TranslateWidget";
 
 interface SchemeDetailModalProps {
   scheme: SeedScheme;
@@ -328,6 +329,11 @@ export default function SchemeDetailModal({
               {st.procedure}
             </p>
           </div>
+
+          <TranslateWidget
+            lang={lang}
+            textToTranslate={`${st.name}\n${st.benefit}\n${st.eligibility}\n${st.procedure}`}
+          />
 
           {/* Sources */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">

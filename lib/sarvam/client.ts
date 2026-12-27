@@ -316,3 +316,57 @@ export async function getDocumentJobResults(
   return (await res.json()) as Record<string, unknown>;
 }
 
+export interface TranslateResult {
+  translated_text: string;
+  source_language_code: string;
+  target_language_code: string;
+}
+
+/**
+ * Translates text across Indian languages using Sarvam Mayura (mayura:v1).
+ */
+export async function translateWithMayura(
+  input: string,
+  targetLanguageCode: string,
+  sourceLanguageCode = "auto",
+  mode = "modern-colloquial"
+): Promise<TranslateResult> {
+  const apiKey = getSarvamApiKey();
+  const trimmed = input.trim().slice(0, 950);
+
+  const res = await fetch(`${SARVAM_BASE_URL}/translate`, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      input: trimmed,
+      source_language_code: sourceLanguageCode,
+      target_language_code: targetLanguageCode,
+      model: "mayura:v1",
+      mode,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new SarvamApiError(
+      `Sarvam Mayura Translate failed (${res.status}): ${errText}`,
+      res.status
+    );
+  }
+
+  const data = (await res.json()) as {
+    translated_text?: string;
+    source_language_code?: string;
+  };
+
+  return {
+    translated_text: data.translated_text ?? "",
+    source_language_code: data.source_language_code ?? sourceLanguageCode,
+    target_language_code: targetLanguageCode,
+  };
+}
+
+

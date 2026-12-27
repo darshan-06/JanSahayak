@@ -15,6 +15,7 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
   - **Conversational Agent (`sarvam-105b`):** Uses backend tool calling (`search_schemes`, `evaluate_eligibility`) to guide citizens in their chosen language without direct database access.
   - **Text-to-Speech (`bulbul:v4-flash`):** Speaks responses with selectable Kannada and Hindi voice personas and an auto-speak toggle.
   - **Document AI (`Sarvam Vision`):** Parses uploaded Ration Cards, Income/Caste Certificates, or Government Notices (PDF/Image) via `/doc-ai/v1/job/parse` and auto-populates citizen eligibility fields.
+  - **Translation (`mayura:v1`):** Live translation of scheme details and scanned document summaries across 11 Indian languages.
 - **Deterministic Eligibility Engine:** Evaluates structured JSONB rule trees in TypeScript (`eligible`, `not_eligible`, `needs_information`) instead of relying on LLM guesses.
 - **17 Verified Schemes (12 Karnataka + 5 Central):**
   - **Central Government:** PM-KISAN Samman Nidhi, Ayushman Bharat (PM-JAY), PM Ujjwala Yojana 2.0, Sukanya Samriddhi Yojana, and Atal Pension Yojana.
@@ -26,7 +27,7 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
 
 - **Frontend & API:** Next.js (App Router, TypeScript, Tailwind CSS)
 - **Database:** Supabase (PostgreSQL)
-- **AI, Speech & Vision:** Sarvam AI (`saaras:v4`, `sarvam-105b`, `bulbul:v4-flash`, `doc-ai/v1`)
+- **AI, Speech & Vision:** Sarvam AI (`saaras:v4`, `sarvam-105b`, `bulbul:v4-flash`, `doc-ai/v1`, `mayura:v1`)
 
 ## API Endpoints
 
@@ -40,6 +41,7 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
 | `POST` | `/api/v1/chat/message` | Tool-calling conversation via `sarvam-105b` |
 | `POST` | `/api/v1/voice/speak` | Text-to-speech via Sarvam `bulbul:v4-flash` |
 | `POST` / `GET` | `/api/v1/documents/parse` | Document parsing and profile extraction via Sarvam Document AI |
+| `POST` | `/api/v1/translate` | Translate scheme details & document summaries via Sarvam `mayura:v1` |
 | `GET` / `POST` | `/api/v1/applications` | Load and persist citizen application checklist progress |
 
 ## Local Development
@@ -75,6 +77,7 @@ jansahayak/
 │   │   ├── eligibility/evaluate/
 │   │   ├── health/
 │   │   ├── schemes/
+│   │   ├── translate/
 │   │   └── voice/
 │   │       ├── speak/
 │   │       └── transcribe/
@@ -86,6 +89,7 @@ jansahayak/
 │   ├── DocumentUploadPanel.tsx
 │   ├── HomeClient.tsx
 │   ├── SchemeDetailModal.tsx
+│   ├── TranslateWidget.tsx
 │   └── VoiceAssistantPanel.tsx
 ├── data/
 │   └── schemes/

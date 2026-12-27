@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import type { AppLanguage } from "@/data/schemes/types";
+import TranslateWidget from "@/components/TranslateWidget";
 
 export interface ExtractedProfileFields {
   district?: string;
@@ -183,6 +184,19 @@ export default function DocumentUploadPanel({
                 )}
               </div>
             )}
+
+          {(result.summary_kn || result.summary_en) && (
+            <div className="mt-3">
+              <TranslateWidget
+                lang={lang}
+                textToTranslate={
+                  (lang === "kn" ? result.summary_kn : result.summary_en) ??
+                  result.summary_en ??
+                  ""
+                }
+              />
+            </div>
+          )}
         </div>
       )}
 
