@@ -13,6 +13,7 @@ import VoiceAssistantPanel from "@/components/VoiceAssistantPanel";
 import DocumentUploadPanel, {
   type ExtractedProfileFields,
 } from "@/components/DocumentUploadPanel";
+import ApplicationPrepSheet from "@/components/ApplicationPrepSheet";
 
 type Theme = "light" | "dark";
 
@@ -205,6 +206,7 @@ export default function HomeClient() {
   const [hasResultsView, setHasResultsView] = useState(false);
   const [loadingSchemes, setLoadingSchemes] = useState(false);
   const [activeScheme, setActiveScheme] = useState<SeedScheme | null>(null);
+  const [showPrepSheet, setShowPrepSheet] = useState(false);
 
   // Quick Citizen Eligibility Profile State
   const [showProfileForm, setShowProfileForm] = useState(false);
@@ -807,20 +809,35 @@ export default function HomeClient() {
                     ? "उपयुक्त योजनाएं"
                     : "Matching Schemes"}
               </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setHasResultsView(false);
-                  setSchemes([]);
-                }}
-                className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-              >
-                {lang === "kn"
-                  ? "ತೆರವುಗೊಳಿಸಿ"
-                  : lang === "hi"
-                    ? "साफ़ करें"
-                    : "Clear"}
-              </button>
+              <div className="flex items-center gap-3">
+                {schemes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPrepSheet(true)}
+                    className="rounded-lg border border-emerald-700/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  >
+                    {lang === "kn"
+                      ? "📋 ಅರ್ಜಿ ಸಿದ್ಧತಾ ಪಟ್ಟಿ"
+                      : lang === "hi"
+                        ? "📋 आवेदन तैयारी पत्रक"
+                        : "📋 Application-Ready Sheet"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasResultsView(false);
+                    setSchemes([]);
+                  }}
+                  className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                >
+                  {lang === "kn"
+                    ? "ತೆರವುಗೊಳಿಸಿ"
+                    : lang === "hi"
+                      ? "साफ़ करें"
+                      : "Clear"}
+                </button>
+              </div>
             </div>
 
             {loadingSchemes ? (
@@ -987,6 +1004,16 @@ export default function HomeClient() {
           evaluation={evaluations[activeScheme.id]}
           lang={lang}
           onClose={() => setActiveScheme(null)}
+        />
+      )}
+
+      {/* Printable / Shareable Application-Ready Prep Sheet */}
+      {showPrepSheet && (
+        <ApplicationPrepSheet
+          schemes={schemes}
+          evaluations={evaluations}
+          lang={lang}
+          onClose={() => setShowPrepSheet(false)}
         />
       )}
     </div>

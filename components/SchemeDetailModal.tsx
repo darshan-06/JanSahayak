@@ -15,6 +15,21 @@ interface SchemeDetailModalProps {
   onClose: () => void;
 }
 
+function getOrCreateSessionToken(): string {
+  try {
+    const existing = localStorage.getItem("jansahayak-session-token");
+    if (existing) return existing;
+    const created =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `js-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem("jansahayak-session-token", created);
+    return created;
+  } catch {
+    return `js-${Date.now()}`;
+  }
+}
+
 export default function SchemeDetailModal({
   scheme,
   evaluation,
@@ -23,6 +38,7 @@ export default function SchemeDetailModal({
 }: SchemeDetailModalProps) {
   const storageKey = `jansahayak-checklist-${scheme.slug}`;
   const [checkedDocs, setCheckedDocs] = useState<Record<string, boolean>>({});
+  const [syncStatus, setSyncStatus] = useState<null | "saved_cloud" | "saved_local">(null);
   const st = getLocalizedSchemeText(scheme, lang);
 
   useEffect(() => {
@@ -47,6 +63,37 @@ export default function SchemeDetailModal({
       } catch {
         // Ignore storage quota errors
       }
+
+      // Sync checklist progress to Supabase when configured
+      const sessionToken = getOrCreateSessionToken();
+      fetch("/api/v1/applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_token: sessionToken,
+          scheme_id: scheme.id,
+          preferred_language:
+            lang === "kn" ? "kn-IN" : lang === "hi" ? "hi-IN" : "en-IN",
+          jurisdiction: scheme.jurisdiction,
+          eligibility_status: evaluation?.outcome ?? "needs_information",
+          checklist_items: scheme.documents.map((d) => ({
+            document_key: d.document_key,
+            label_kn: d.name_kn,
+            label_en: d.name_en,
+            is_completed: !!next[d.document_key],
+          })),
+        }),
+      })
+        .then((res) => res.json())
+        .then((data: { persisted?: string }) => {
+          setSyncStatus(
+            data.persisted === "supabase" ? "saved_cloud" : "saved_local"
+          );
+        })
+        .catch(() => {
+          setSyncStatus("saved_local");
+        });
+
       return next;
     });
   };
@@ -201,9 +248,26 @@ export default function SchemeDetailModal({
                     ? "आवेदन तैयारी — आवश्यक दस्तावेज़ सूची"
                     : "Application Prep — Document Checklist"}
               </h3>
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
-                {completedCount} / {scheme.documents.length}
-              </span>
+              <div className="flex items-center gap-2">
+                {syncStatus && (
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    {syncStatus === "saved_cloud"
+                      ? lang === "kn"
+                        ? "ಉಳಿಸಲಾಗಿದೆ ✓"
+                        : lang === "hi"
+                          ? "सहेजा गया ✓"
+                          : "Saved ✓"
+                      : lang === "kn"
+                        ? "ಸ್ಥಳೀಯವಾಗಿ ಉಳಿಸಲಾಗಿದೆ"
+                        : lang === "hi"
+                          ? "ब्राउज़र में सहेजा गया"
+                          : "Saved locally"}
+                  </span>
+                )}
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
+                  {completedCount} / {scheme.documents.length}
+                </span>
+              </div>
             </div>
             <div className="mt-3 space-y-2">
               {scheme.documents.map((doc) => {

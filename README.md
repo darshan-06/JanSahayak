@@ -19,8 +19,8 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
 - **17 Verified Schemes (12 Karnataka + 5 Central):**
   - **Central Government:** PM-KISAN Samman Nidhi, Ayushman Bharat (PM-JAY), PM Ujjwala Yojana 2.0, Sukanya Samriddhi Yojana, and Atal Pension Yojana.
   - **Karnataka State:** Gruha Lakshmi, Gruha Jyothi, Anna Bhagya, Shakti, Yuva Nidhi, Vidyasiri, Raitha Vidya Nidhi, Krishi Bhagya, Sandhya Suraksha, Yeshasvini, Udyogini, and Bhagyalakshmi.
-- **Document Checklists & Official Portals:** Interactive document checklists saved in browser storage, plus direct links to PM-KISAN, Ayushman Bharat, PMUY, JanSuraksha, Seva One, Seva Sindhu Guarantees, Nadakacheri, and SSP.
-- **Supabase PostgreSQL Schema:** 8-table schema in [001_initial_schema.sql](./supabase/migrations/001_initial_schema.sql) with automatic fallback to the local verified datasets when Supabase environment variables are not configured.
+- **Application-Ready Prep Sheet & Document Gap Finder:** Printable/PDF and WhatsApp-copyable summary sheet showing matching schemes, checked/pending documents, and direct portal guidance for missing certificates (Nadakacheri, RaithaMitra/RSK, Ahara).
+- **Supabase Persistence & Seeding:** 8-table PostgreSQL schema in [001_initial_schema.sql](./supabase/migrations/001_initial_schema.sql), `npm run seed:supabase` for upserting all 17 schemes, and `/api/v1/applications` for persisting checklist progress (with automatic browser `localStorage` fallback).
 
 ## Tech Stack
 
@@ -40,6 +40,7 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
 | `POST` | `/api/v1/chat/message` | Tool-calling conversation via `sarvam-105b` |
 | `POST` | `/api/v1/voice/speak` | Text-to-speech via Sarvam `bulbul:v4-flash` |
 | `POST` / `GET` | `/api/v1/documents/parse` | Document parsing and profile extraction via Sarvam Document AI |
+| `GET` / `POST` | `/api/v1/applications` | Load and persist citizen application checklist progress |
 
 ## Local Development
 
@@ -57,6 +58,10 @@ Open [http://localhost:3000](http://localhost:3000).
 
 1. Create a Supabase project and add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to `.env.local`.
 2. Run [001_initial_schema.sql](./supabase/migrations/001_initial_schema.sql) in the Supabase SQL Editor to create the 8 core tables (`schemes`, `eligibility_rules`, `scheme_documents`, `scheme_sources`, `citizen_profiles`, `conversations`, `applications`, and `application_checklist_items`).
+3. Seed all 17 verified schemes into Supabase:
+   ```bash
+   npm run seed:supabase
+   ```
 
 ## Project Structure
 
@@ -64,6 +69,7 @@ Open [http://localhost:3000](http://localhost:3000).
 jansahayak/
 ├── app/
 │   ├── api/v1/
+│   │   ├── applications/
 │   │   ├── chat/message/
 │   │   ├── documents/parse/
 │   │   ├── eligibility/evaluate/
@@ -76,6 +82,7 @@ jansahayak/
 │   ├── layout.tsx
 │   └── page.tsx
 ├── components/
+│   ├── ApplicationPrepSheet.tsx
 │   ├── DocumentUploadPanel.tsx
 │   ├── HomeClient.tsx
 │   ├── SchemeDetailModal.tsx
@@ -92,6 +99,8 @@ jansahayak/
 │   │   ├── i18n.ts
 │   │   └── repository.ts
 │   └── supabase.ts
+├── scripts/
+│   └── seed-supabase.mjs
 ├── supabase/
 │   └── migrations/001_initial_schema.sql
 ├── types/
