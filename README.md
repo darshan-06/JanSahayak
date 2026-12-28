@@ -12,6 +12,7 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
 - **Multi-Government Scope:** Filter and evaluate schemes across **All Governments**, **Central Government**, or **Karnataka State**.
 - **Sarvam AI Full-Stack Integration:**
   - **Speech-to-Text (`saaras:v4`):** Records voice input (up to 30s) in Kannada, Hindi, or English and transcribes it server-side.
+  - **Fast Intent Triage (`sarvam-prism`):** Classifies citizen queries via `/v2/systemone` into category and intent before `sarvam-105b` responds.
   - **Conversational Agent (`sarvam-105b`):** Uses backend tool calling (`search_schemes`, `evaluate_eligibility`) to guide citizens in their chosen language without direct database access.
   - **Text-to-Speech (`bulbul:v4-flash`):** Speaks responses with selectable Kannada and Hindi voice personas and an auto-speak toggle.
   - **Document AI (`Sarvam Vision`):** Parses uploaded Ration Cards, Income/Caste Certificates, or Government Notices (PDF/Image) via `/doc-ai/v1/job/parse` and auto-populates citizen eligibility fields.
@@ -21,13 +22,14 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
   - **Central Government:** PM-KISAN Samman Nidhi, Ayushman Bharat (PM-JAY), PM Ujjwala Yojana 2.0, Sukanya Samriddhi Yojana, and Atal Pension Yojana.
   - **Karnataka State:** Gruha Lakshmi, Gruha Jyothi, Anna Bhagya, Shakti, Yuva Nidhi, Vidyasiri, Raitha Vidya Nidhi, Krishi Bhagya, Sandhya Suraksha, Yeshasvini, Udyogini, and Bhagyalakshmi.
 - **Application-Ready Prep Sheet & Document Gap Finder:** Printable/PDF and WhatsApp-copyable summary sheet showing matching schemes, checked/pending documents, and direct portal guidance for missing certificates (Nadakacheri, RaithaMitra/RSK, Ahara).
-- **Supabase Persistence & Seeding:** 8-table PostgreSQL schema in [001_initial_schema.sql](./supabase/migrations/001_initial_schema.sql), `npm run seed:supabase` for upserting all 17 schemes, and `/api/v1/applications` for persisting checklist progress (with automatic browser `localStorage` fallback).
+- **Supabase Persistence & Seeding:** 8-table PostgreSQL schema in [001_initial_schema.sql](./supabase/migrations/001_initial_schema.sql), `npm run seed:supabase` for upserting all 17 schemes, `/api/v1/applications` for checklist progress, and `/api/v1/conversations` for chat history (with automatic browser `localStorage` fallback).
+- **Automated Eligibility Tests:** Deterministic rule tests in [evaluator.test.ts](./lib/eligibility/evaluator.test.ts) (`npm test`).
 
 ## Tech Stack
 
 - **Frontend & API:** Next.js (App Router, TypeScript, Tailwind CSS)
 - **Database:** Supabase (PostgreSQL)
-- **AI, Speech & Vision:** Sarvam AI (`saaras:v4`, `sarvam-105b`, `bulbul:v4-flash`, `doc-ai/v1`, `mayura:v1`)
+- **AI, Speech & Vision:** Sarvam AI (`saaras:v4`, `sarvam-prism`, `sarvam-105b`, `bulbul:v4-flash`, `doc-ai/v1`, `mayura:v1`)
 
 ## API Endpoints
 
@@ -38,7 +40,8 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
 | `GET` | `/api/v1/schemes/[id]` | Get scheme details, documents, and sources by ID or slug |
 | `POST` | `/api/v1/eligibility/evaluate` | Deterministic eligibility evaluation against citizen profile |
 | `POST` | `/api/v1/voice/transcribe` | Speech-to-text via Sarvam `saaras:v4` |
-| `POST` | `/api/v1/chat/message` | Tool-calling conversation via `sarvam-105b` |
+| `POST` | `/api/v1/chat/message` | Tool-calling conversation via `sarvam-105b` + `sarvam-prism` triage |
+| `GET` / `POST` | `/api/v1/conversations` | Load and persist active citizen conversations |
 | `POST` | `/api/v1/voice/speak` | Text-to-speech via Sarvam `bulbul:v4-flash` |
 | `POST` / `GET` | `/api/v1/documents/parse` | Document parsing and profile extraction via Sarvam Document AI |
 | `POST` | `/api/v1/translate` | Translate scheme details & document summaries via Sarvam `mayura:v1` |
@@ -73,6 +76,7 @@ jansahayak/
 │   ├── api/v1/
 │   │   ├── applications/
 │   │   ├── chat/message/
+│   │   ├── conversations/
 │   │   ├── documents/parse/
 │   │   ├── eligibility/evaluate/
 │   │   ├── health/
@@ -97,7 +101,9 @@ jansahayak/
 │       ├── karnataka.ts
 │       └── types.ts
 ├── lib/
-│   ├── eligibility/evaluator.ts
+│   ├── eligibility/
+│   │   ├── evaluator.test.ts
+│   │   └── evaluator.ts
 │   ├── sarvam/client.ts
 │   ├── schemes/
 │   │   ├── i18n.ts
