@@ -11,10 +11,35 @@ import type {
   EligibilityEvaluationResult,
 } from "@/lib/eligibility/evaluator";
 
+interface PrismTriage {
+  category: string;
+  category_confidence: number;
+  intent: string;
+  intent_confidence: number;
+}
+
 interface ChatTurn {
   id: string;
   role: "user" | "assistant";
   content: string;
+  triage?: PrismTriage | null;
+}
+
+const CONVO_STORAGE_KEY = "jansahayak-conversation-turns";
+
+function getSessionToken(): string {
+  try {
+    const existing = localStorage.getItem("jansahayak-session-token");
+    if (existing) return existing;
+    const created =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `js-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem("jansahayak-session-token", created);
+    return created;
+  } catch {
+    return `js-${Date.now()}`;
+  }
 }
 
 interface VoiceAssistantPanelProps {
@@ -110,6 +135,39 @@ export default function VoiceAssistantPanel({
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
   const langCode = lang === "kn" ? "kn-IN" : lang === "hi" ? "hi-IN" : "en-IN";
+
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(CONVO_STORAGE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as ChatTurn[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setTurns(parsed);
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const token = getSessionToken();
+    fetch(`/api/v1/conversations?sessionToken=${encodeURIComponent(token)}`)
+      .then((res) => res.json())
+      .then((data: { messages?: Array<{ role: "user" | "assistant"; content: string; timestamp?: string }> }) => {
+        if (Array.isArray(data.messages) && data.messages.length > 0) {
+          const restored: ChatTurn[] = data.messages.map((m, idx) => ({
+            id: `restored-${idx}`,
+            role: m.role,
+            content: m.content,
+          }));
+          setTurns(restored);
+        }
+      })
+      .catch(() => {
+        // Ignore network errors on initial restore
+      });
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -221,6 +279,7 @@ export default function VoiceAssistantPanel({
         reply?: string;
         matched_schemes?: SeedScheme[];
         evaluations?: Record<string, EligibilityEvaluationResult>;
+        prism_triage?: PrismTriage | null;
         error?: string;
       };
 
@@ -233,8 +292,32 @@ export default function VoiceAssistantPanel({
         id: `a-${Date.now()}`,
         role: "assistant",
         content: data.reply || "",
+        triage: data.prism_triage ?? null,
       };
-      setTurns([...nextTurns, assistantTurn]);
+      const updatedTurns = [...nextTurns, assistantTurn];
+      setTurns(updatedTurns);
+
+      try {
+        localStorage.setItem(CONVO_STORAGE_KEY, JSON.stringify(updatedTurns));
+      } catch {
+        // Ignore storage errors
+      }
+      fetch("/api/v1/conversations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_token: getSessionToken(),
+          language: langCode,
+          jurisdiction,
+          messages: updatedTurns.map((t) => ({
+            role: t.role,
+            content: t.content,
+            timestamp: new Date().toISOString(),
+          })),
+        }),
+      }).catch(() => {
+        // Non-blocking persistence
+      });
 
       if (
         onResultsUpdate &&
@@ -443,7 +526,7 @@ export default function VoiceAssistantPanel({
               {statusHeadline}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Sarvam Saaras v4 · Sarvam-105B · Bulbul v4 Flash ({langCode})
+              Saaras v4 · Sarvam Prism · Sarvam-105B · Bulbul v4 Flash ({langCode})
             </p>
           </div>
         </div>
@@ -495,6 +578,28 @@ export default function VoiceAssistantPanel({
               ))}
             </select>
           )}
+
+          {turns.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                stopAudio();
+                setTurns([]);
+                try {
+                  localStorage.removeItem(CONVO_STORAGE_KEY);
+                } catch {
+                  // Ignore
+                }
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            >
+              {lang === "kn"
+                ? "ಹೊಸ ಸಂವಾದ"
+                : lang === "hi"
+                  ? "नई बातचीत"
+                  : "New Chat"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -537,6 +642,13 @@ export default function VoiceAssistantPanel({
                 }`}
               >
                 <p className="whitespace-pre-wrap">{turn.content}</p>
+                {turn.role === "assistant" && turn.triage && (
+                  <p className="mt-1.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    ⚡ Sarvam Prism: {turn.triage.category} (
+                    {Math.round(turn.triage.category_confidence * 100)}%) ·{" "}
+                    {turn.triage.intent}
+                  </p>
+                )}
                 {turn.role === "assistant" && turn.content && (
                   <div className="mt-2 flex items-center gap-3">
                     <button

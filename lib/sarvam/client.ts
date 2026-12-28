@@ -369,4 +369,86 @@ export async function translateWithMayura(
   };
 }
 
+export interface PrismTriageResult {
+  category: string;
+  category_confidence: number;
+  intent: string;
+  intent_confidence: number;
+}
+
+/**
+ * Uses Sarvam Prism (sarvam-prism, POST /v2/systemone) for fast (~44ms)
+ * structured citizen intent and category triage. Returns null on non-fatal errors.
+ */
+export async function classifyWithPrism(
+  citizenQuery: string
+): Promise<PrismTriageResult | null> {
+  const apiKey = getSarvamApiKey();
+
+  try {
+    const res = await fetch(`${SARVAM_BASE_URL}/v2/systemone`, {
+      method: "POST",
+      headers: {
+        "api-subscription-key": apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "sarvam-prism",
+        state: citizenQuery.trim().slice(0, 1000),
+        questions: {
+          category: {
+            type: "choice",
+            options: [
+              "farmers",
+              "women",
+              "students_youth",
+              "families",
+              "senior_citizens",
+              "general",
+            ],
+            instructions: "Which citizen category best matches this query?",
+          },
+          intent: {
+            type: "choice",
+            options: [
+              "discover_schemes",
+              "check_eligibility",
+              "document_help",
+              "portal_link",
+            ],
+            instructions: "What is the citizen's primary goal?",
+          },
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      return null;
+    }
+
+    const data = (await res.json()) as {
+      answers?: {
+        category?: { top_option?: string; confidence?: number };
+        intent?: { top_option?: string; confidence?: number };
+      };
+    };
+
+    const cat = data.answers?.category;
+    const intent = data.answers?.intent;
+    if (!cat?.top_option && !intent?.top_option) {
+      return null;
+    }
+
+    return {
+      category: cat?.top_option ?? "general",
+      category_confidence: cat?.confidence ?? 0,
+      intent: intent?.top_option ?? "discover_schemes",
+      intent_confidence: intent?.confidence ?? 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+
 

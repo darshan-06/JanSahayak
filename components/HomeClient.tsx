@@ -603,6 +603,17 @@ export default function HomeClient() {
                   ? t.hideEligibilityBtn
                   : t.checkEligibilityBtn}
               </button>
+              <button
+                type="button"
+                onClick={() => fetchSchemes("", jurisdiction)}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                {lang === "kn"
+                  ? "ಎಲ್ಲಾ ಯೋಜನೆಗಳು"
+                  : lang === "hi"
+                    ? "सभी योजनाएं"
+                    : "Browse All"}
+              </button>
             </div>
           </form>
 

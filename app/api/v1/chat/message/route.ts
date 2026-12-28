@@ -6,6 +6,7 @@ import {
 } from "@/lib/eligibility/evaluator";
 import {
   chatWithSarvam,
+  classifyWithPrism,
   SarvamApiError,
   SarvamConfigError,
   type SarvamChatMessage,
@@ -133,6 +134,14 @@ export async function POST(request: NextRequest) {
   const evaluations: Record<string, EligibilityEvaluationResult> = {};
 
   try {
+    const prismTriage = await classifyWithPrism(userMessage);
+    if (prismTriage) {
+      messages.splice(1, 0, {
+        role: "system",
+        content: `Sarvam Prism fast triage: category=${prismTriage.category} (${Math.round(prismTriage.category_confidence * 100)}%), intent=${prismTriage.intent}.`,
+      });
+    }
+
     let response = await chatWithSarvam(messages, TOOLS);
     let assistantMsg = response.choices[0]?.message;
 
@@ -258,6 +267,7 @@ export async function POST(request: NextRequest) {
       reply: assistantMsg?.content ?? "",
       matched_schemes: Array.from(matchedSchemesMap.values()),
       evaluations,
+      prism_triage: prismTriage,
     });
   } catch (err) {
     if (err instanceof SarvamConfigError) {
