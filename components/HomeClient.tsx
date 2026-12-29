@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AppLanguage,
   GovernmentScope,
@@ -221,6 +221,13 @@ export default function HomeClient() {
   >({});
   const [evaluating, setEvaluating] = useState(false);
 
+  // Search-bar Dictate (Sarvam Dictate API) state
+  const [dictating, setDictating] = useState(false);
+  const [dictateBusy, setDictateBusy] = useState(false);
+  const [dictateError, setDictateError] = useState<string | null>(null);
+  const dictateRecorderRef = useRef<MediaRecorder | null>(null);
+  const dictateChunksRef = useRef<Blob[]>([]);
+
   const t = COPY[lang];
 
   useEffect(() => {
@@ -276,6 +283,96 @@ export default function HomeClient() {
     e.preventDefault();
     if (!query.trim()) return;
     fetchSchemes(query, jurisdiction);
+  };
+
+  const handleToggleDictate = async () => {
+    setDictateError(null);
+    if (dictating) {
+      if (
+        dictateRecorderRef.current &&
+        dictateRecorderRef.current.state !== "inactive"
+      ) {
+        dictateRecorderRef.current.stop();
+      }
+      setDictating(false);
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setDictateError(
+        lang === "kn"
+          ? "ಮೈಕ್ರೋಫೋನ್ ಲಭ್ಯವಿಲ್ಲ."
+          : lang === "hi"
+            ? "माइक्रोफ़ोन उपलब्ध नहीं है।"
+            : "Microphone not supported."
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      dictateChunksRef.current = [];
+      dictateRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) dictateChunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const baseMime = (recorder.mimeType || "audio/webm").split(";")[0].trim();
+        const blob = new Blob(dictateChunksRef.current, {
+          type: baseMime || "audio/webm",
+        });
+        if (blob.size === 0) return;
+
+        setDictateBusy(true);
+        try {
+          const form = new FormData();
+          form.append("audio", blob, "dictate.webm");
+          form.append(
+            "language_code",
+            lang === "kn" ? "kn-IN" : lang === "hi" ? "hi-IN" : "en-IN"
+          );
+
+          const res = await fetch("/api/v1/voice/dictate", {
+            method: "POST",
+            body: form,
+          });
+          const data = (await res.json()) as {
+            text?: string;
+            error?: string;
+          };
+
+          if (!res.ok) {
+            setDictateError(data.error ?? "Dictate failed.");
+            return;
+          }
+
+          if (data.text?.trim()) {
+            const cleanText = data.text.trim();
+            setQuery(cleanText);
+            await fetchSchemes(cleanText, jurisdiction);
+          }
+        } catch {
+          setDictateError("Dictate request failed.");
+        } finally {
+          setDictateBusy(false);
+        }
+      };
+
+      recorder.start();
+      setDictating(true);
+    } catch {
+      setDictateError(
+        lang === "kn"
+          ? "ಮೈಕ್ರೋಫೋನ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ."
+          : lang === "hi"
+            ? "माइक्रोफ़ोन की अनुमति अस्वीकार की गई।"
+            : "Microphone permission denied."
+      );
+    }
   };
 
   const evaluateProfile = async (
@@ -578,16 +675,36 @@ export default function HomeClient() {
             </div>
           </div>
 
-          {/* Search Bar */}
+          {/* Search Bar + Sarvam Dictate */}
           <form onSubmit={handleSearchSubmit} className="mt-4">
             <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t.searchPlaceholder}
-                className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-emerald-500"
-              />
+              <div className="flex flex-1 items-center gap-1.5 rounded-xl border border-slate-300 bg-white pr-2 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-100 dark:border-slate-700 dark:bg-slate-900">
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t.searchPlaceholder}
+                  className="flex-1 bg-transparent px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleToggleDictate}
+                  disabled={dictateBusy}
+                  title="Sarvam Dictate (Voice Search)"
+                  aria-label="Dictate search query"
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                    dictating
+                      ? "animate-pulse bg-red-600 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 dark:bg-slate-800 dark:text-slate-200"
+                  }`}
+                >
+                  {dictating
+                    ? "⏹"
+                    : dictateBusy
+                      ? "..."
+                      : "🎙️ Dictate"}
+                </button>
+              </div>
               <button
                 type="submit"
                 className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
@@ -616,6 +733,12 @@ export default function HomeClient() {
               </button>
             </div>
           </form>
+
+          {dictateError && (
+            <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+              {dictateError}
+            </p>
+          )}
 
           {/* Quick Citizen Eligibility Form */}
           {showProfileForm && (

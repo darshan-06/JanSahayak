@@ -450,5 +450,98 @@ export async function classifyWithPrism(
   }
 }
 
+export interface DictateResult {
+  text: string;
+  transcript: string;
+  corrections?: unknown[];
+}
+
+const SCHEME_VOCABULARY = [
+  "Gruha Lakshmi",
+  "Gruha Jyothi",
+  "Yuva Nidhi",
+  "Anna Bhagya",
+  "Shakti",
+  "Sandhya Suraksha",
+  "Vidyasiri",
+  "Raitha Vidya Nidhi",
+  "Krishi Bhagya",
+  "Yeshasvini",
+  "Udyogini",
+  "Bhagyalakshmi",
+  "PM-KISAN",
+  "Ayushman Bharat",
+  "PM-JAY",
+  "Ujjwala",
+  "Sukanya Samriddhi",
+  "Atal Pension",
+  "Nadakacheri",
+  "Seva Sindhu",
+  "Seva One",
+  "RaithaMitra",
+  "FRUITS ID",
+  "BPL",
+  "AAY",
+];
+
+/**
+ * Converts speech directly into clean, domain-formatted search/query text
+ * using Sarvam Dictate (POST /v2/dictate, model: dictate-v1).
+ */
+export async function dictateSpeech(
+  audioBlob: Blob,
+  filename = "dictate.webm",
+  languageCode = "kn-IN"
+): Promise<DictateResult> {
+  const apiKey = getSarvamApiKey();
+  const baseMime =
+    (audioBlob.type || "audio/webm").split(";")[0].trim() || "audio/webm";
+  const normalizedBlob =
+    audioBlob.type && audioBlob.type.includes(";")
+      ? new Blob([await audioBlob.arrayBuffer()], { type: baseMime })
+      : audioBlob;
+
+  const form = new FormData();
+  form.append("file", normalizedBlob, filename);
+  form.append("language_code", languageCode);
+  form.append("model", "dictate-v1");
+  form.append("vocabulary", JSON.stringify(SCHEME_VOCABULARY));
+  form.append(
+    "context",
+    JSON.stringify({
+      text: "A citizen dictating a search query about Central or Karnataka government welfare schemes.",
+    })
+  );
+
+  const res = await fetch(`${SARVAM_BASE_URL}/v2/dictate`, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+    },
+    body: form,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new SarvamApiError(
+      `Sarvam Dictate failed (${res.status}): ${errText}`,
+      res.status
+    );
+  }
+
+  const data = (await res.json()) as {
+    text?: string;
+    transcript?: string;
+    corrections?: unknown[];
+  };
+
+  return {
+    text: data.text ?? data.transcript ?? "",
+    transcript: data.transcript ?? data.text ?? "",
+    corrections: data.corrections,
+  };
+}
+
+
 
 

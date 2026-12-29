@@ -11,7 +11,7 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
 - **Multilingual Responsive UI:** Supports **Kannada (`kn-IN`)**, **Hindi (`hi-IN`)**, and **English (`en-IN`)** with an instant language switcher and **Light / Dark** theme support.
 - **Multi-Government Scope:** Filter and evaluate schemes across **All Governments**, **Central Government**, or **Karnataka State**.
 - **Sarvam AI Full-Stack Integration:**
-  - **Speech-to-Text (`saaras:v4`):** Records voice input (up to 30s) in Kannada, Hindi, or English and transcribes it server-side.
+  - **Speech-to-Text (`saaras:v4` & `dictate-v1`):** Records voice input (up to 30s) in Kannada, Hindi, or English for chat, plus one-tap search-bar dictation with custom scheme vocabulary.
   - **Fast Intent Triage (`sarvam-prism`):** Classifies citizen queries via `/v2/systemone` into category and intent before `sarvam-105b` responds.
   - **Conversational Agent (`sarvam-105b`):** Uses backend tool calling (`search_schemes`, `evaluate_eligibility`) to guide citizens in their chosen language without direct database access.
   - **Text-to-Speech (`bulbul:v4-flash`):** Speaks responses with selectable Kannada and Hindi voice personas and an auto-speak toggle.
@@ -29,7 +29,7 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
 
 - **Frontend & API:** Next.js (App Router, TypeScript, Tailwind CSS)
 - **Database:** Supabase (PostgreSQL)
-- **AI, Speech & Vision:** Sarvam AI (`saaras:v4`, `sarvam-prism`, `sarvam-105b`, `bulbul:v4-flash`, `doc-ai/v1`, `mayura:v1`)
+- **AI, Speech & Vision:** Sarvam AI (`saaras:v4`, `dictate-v1`, `sarvam-prism`, `sarvam-105b`, `bulbul:v4-flash`, `doc-ai/v1`, `mayura:v1`)
 
 ## API Endpoints
 
@@ -40,6 +40,7 @@ A multilingual (Kannada, Hindi, English) AI government scheme discovery and appl
 | `GET` | `/api/v1/schemes/[id]` | Get scheme details, documents, and sources by ID or slug |
 | `POST` | `/api/v1/eligibility/evaluate` | Deterministic eligibility evaluation against citizen profile |
 | `POST` | `/api/v1/voice/transcribe` | Speech-to-text via Sarvam `saaras:v4` |
+| `POST` | `/api/v1/voice/dictate` | Clean search dictation with scheme keyterms via Sarvam `dictate-v1` |
 | `POST` | `/api/v1/chat/message` | Tool-calling conversation via `sarvam-105b` + `sarvam-prism` triage |
 | `GET` / `POST` | `/api/v1/conversations` | Load and persist active citizen conversations |
 | `POST` | `/api/v1/voice/speak` | Text-to-speech via Sarvam `bulbul:v4-flash` |
@@ -83,6 +84,7 @@ jansahayak/
 │   │   ├── schemes/
 │   │   ├── translate/
 │   │   └── voice/
+│   │       ├── dictate/
 │   │       ├── speak/
 │   │       └── transcribe/
 │   ├── globals.css
