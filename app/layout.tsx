@@ -37,7 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${notoSansKannada.variable} ${notoSansDevanagari.variable} ${plusJakartaSans.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#f7faf8] text-slate-900 dark:bg-[#0a100d] dark:text-slate-100 transition-colors">
+      <body className="min-h-full flex flex-col bg-[#f8fafc] text-slate-900 dark:bg-[#090b0f] dark:text-zinc-100 transition-colors">
         {children}
       </body>
     </html>

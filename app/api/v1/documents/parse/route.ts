@@ -12,6 +12,7 @@ interface ExtractedDocumentSummary {
   summary_kn: string;
   summary_en: string;
   document_type: string;
+  matched_document_keys: string[];
   profile_fields: {
     district?: string;
     occupation?: string;
@@ -59,7 +60,7 @@ async function analyzeDocumentText(
     {
       role: "system",
       content:
-        "You extract structured citizen eligibility details from Indian government documents (ration card, income certificate, caste certificate, land record, or govt notice). Return ONLY valid JSON with keys: summary_kn (1-2 sentences in Kannada), summary_en (1-2 sentences in English), document_type (short string), and profile_fields (optional keys: district, occupation, age, gender, annual_income_inr, ration_card_type [BPL|AAY|APL], category_tag). Omit unknown fields; never guess.",
+        "You extract structured citizen eligibility details from Indian government documents (ration card, income certificate, caste certificate, aadhaar, land record, or govt notice). Return ONLY valid JSON with keys: summary_kn (1-2 sentences in Kannada), summary_en (1-2 sentences in English), document_type (short string), matched_document_keys (array of matching keys from: [\"ration_card\", \"bpl_aay_ration_card\", \"bpl_card\", \"aadhaar\", \"aadhaar_ekyc\", \"income_certificate\", \"caste_income_rd\", \"rtc_pahani\", \"land_record\", \"fruits_id\", \"bank_passbook\", \"bank_account\", \"birth_certificate\", \"electricity_bill\"]), and profile_fields (optional keys: district, occupation, age, gender, annual_income_inr, ration_card_type [BPL|AAY|APL], category_tag). Omit unknown fields; never guess.",
     },
     {
       role: "user",
@@ -82,6 +83,9 @@ async function analyzeDocumentText(
       summary_en:
         parsed.summary_en ?? "Document parsed successfully.",
       document_type: parsed.document_type ?? "Government Document",
+      matched_document_keys: Array.isArray(parsed.matched_document_keys)
+        ? parsed.matched_document_keys
+        : [],
       profile_fields: parsed.profile_fields ?? {},
     };
   } catch {
@@ -89,6 +93,7 @@ async function analyzeDocumentText(
       summary_kn: "ದಾಖಲೆಯನ್ನು ಓದಲಾಗಿದೆ. ವಿವರಗಳನ್ನು ಕೆಳಗೆ ಪರಿಶೀಲಿಸಿ.",
       summary_en: "Document parsed. Please review the extracted text.",
       document_type: "Government Document",
+      matched_document_keys: [],
       profile_fields: {},
     };
   }
@@ -144,6 +149,7 @@ export async function POST(request: NextRequest) {
           summary_kn: "ದಾಖಲೆಯಲ್ಲಿ ಪಠ್ಯ ಕಂಡುಬಂದಿಲ್ಲ.",
           summary_en: "No readable text found in document.",
           document_type: "Unknown",
+          matched_document_keys: [],
           profile_fields: {},
         };
 
@@ -212,6 +218,7 @@ export async function GET(request: NextRequest) {
           summary_kn: "ದಾಖಲೆಯಲ್ಲಿ ಪಠ್ಯ ಕಂಡುಬಂದಿಲ್ಲ.",
           summary_en: "No readable text found in document.",
           document_type: "Unknown",
+          matched_document_keys: [],
           profile_fields: {},
         };
 

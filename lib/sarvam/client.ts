@@ -398,25 +398,23 @@ export async function classifyWithPrism(
         questions: {
           category: {
             type: "choice",
-            options: [
-              "farmers",
-              "women",
-              "students_youth",
-              "families",
-              "senior_citizens",
-              "general",
-            ],
-            instructions: "Which citizen category best matches this query?",
+            criteria: {
+              farmers: "Agriculture, crops, landholding, or farmer welfare",
+              women: "Women welfare, financial aid, or LPG",
+              students_youth: "Scholarships, education, or youth unemployment",
+              families: "Ration cards, electricity, or family health",
+              senior_citizens: "Old-age pensions or senior citizen care",
+              general: "General or unclear citizen queries",
+            },
           },
           intent: {
             type: "choice",
-            options: [
-              "discover_schemes",
-              "check_eligibility",
-              "document_help",
-              "portal_link",
-            ],
-            instructions: "What is the citizen's primary goal?",
+            criteria: {
+              discover_schemes: "Citizen wants to find relevant government schemes",
+              check_eligibility: "Citizen wants to verify if they qualify",
+              document_help: "Citizen asks about required documents or certificates",
+              portal_link: "Citizen asks where or how to apply",
+            },
           },
         },
       }),
@@ -428,21 +426,21 @@ export async function classifyWithPrism(
 
     const data = (await res.json()) as {
       answers?: {
-        category?: { top_option?: string; confidence?: number };
-        intent?: { top_option?: string; confidence?: number };
+        category?: { choice?: string; confidence?: number };
+        intent?: { choice?: string; confidence?: number };
       };
     };
 
     const cat = data.answers?.category;
     const intent = data.answers?.intent;
-    if (!cat?.top_option && !intent?.top_option) {
+    if (!cat?.choice && !intent?.choice) {
       return null;
     }
 
     return {
-      category: cat?.top_option ?? "general",
+      category: cat?.choice ?? "general",
       category_confidence: cat?.confidence ?? 0,
-      intent: intent?.top_option ?? "discover_schemes",
+      intent: intent?.choice ?? "discover_schemes",
       intent_confidence: intent?.confidence ?? 0,
     };
   } catch {

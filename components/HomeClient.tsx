@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Script from "next/script";
 import type {
   AppLanguage,
   GovernmentScope,
@@ -14,6 +15,9 @@ import DocumentUploadPanel, {
   type ExtractedProfileFields,
 } from "@/components/DocumentUploadPanel";
 import ApplicationPrepSheet from "@/components/ApplicationPrepSheet";
+import VoiceAgentCallModal from "@/components/VoiceAgentCallModal";
+import { CENTRAL_SCHEMES } from "@/data/schemes/central";
+import { KARNATAKA_SCHEMES } from "@/data/schemes/karnataka";
 
 type Theme = "light" | "dark";
 
@@ -207,6 +211,30 @@ export default function HomeClient() {
   const [loadingSchemes, setLoadingSchemes] = useState(false);
   const [activeScheme, setActiveScheme] = useState<SeedScheme | null>(null);
   const [showPrepSheet, setShowPrepSheet] = useState(false);
+  const [showSamvaadModal, setShowSamvaadModal] = useState(false);
+  const [prepCompleted, setPrepCompleted] = useState(false);
+
+  const samvaadApiKey = process.env.NEXT_PUBLIC_SARVAM_WIDGET_API_KEY?.trim();
+  const samvaadAgentId = process.env.NEXT_PUBLIC_SARVAM_AGENT_ID?.trim();
+  const samvaadOrgId = process.env.NEXT_PUBLIC_SARVAM_ORG_ID?.trim();
+  const samvaadWorkspaceId = process.env.NEXT_PUBLIC_SARVAM_WORKSPACE_ID?.trim();
+  const isSamvaadConfigured = Boolean(
+    samvaadApiKey && samvaadAgentId && samvaadOrgId && samvaadWorkspaceId
+  );
+
+  const handleOpenLiveCall = () => {
+    if (!isSamvaadConfigured) {
+      setShowSamvaadModal(true);
+      return;
+    }
+    const widget = document.querySelector("sarvam-widget");
+    const shadowBtn = widget?.shadowRoot?.querySelector("button");
+    if (shadowBtn) {
+      shadowBtn.click();
+    } else {
+      setShowSamvaadModal(true);
+    }
+  };
 
   // Quick Citizen Eligibility Profile State
   const [showProfileForm, setShowProfileForm] = useState(false);
@@ -442,8 +470,35 @@ export default function HomeClient() {
   };
 
   const handleApplyExtractedFields = async (
-    fields: ExtractedProfileFields
+    fields: ExtractedProfileFields,
+    matchedDocKeys?: string[]
   ) => {
+    // Auto-tick matching documents on localStorage checklists across all schemes
+    if (matchedDocKeys && matchedDocKeys.length > 0) {
+      const keySet = new Set(matchedDocKeys);
+      const allKnownSchemes = [...KARNATAKA_SCHEMES, ...CENTRAL_SCHEMES];
+      for (const s of allKnownSchemes) {
+        const matchingDocs = s.documents.filter((d) =>
+          keySet.has(d.document_key)
+        );
+        if (matchingDocs.length > 0) {
+          try {
+            const storageKey = `jansahayak-checklist-${s.slug}`;
+            const raw = localStorage.getItem(storageKey);
+            const current = raw
+              ? (JSON.parse(raw) as Record<string, boolean>)
+              : {};
+            for (const d of matchingDocs) {
+              current[d.document_key] = true;
+            }
+            localStorage.setItem(storageKey, JSON.stringify(current));
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      }
+    }
+
     const nextOccupation = fields.occupation ?? occupation;
     const nextGender = fields.gender ?? gender;
     const nextAge = fields.age !== undefined ? String(fields.age) : age;
@@ -486,9 +541,9 @@ export default function HomeClient() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f7faf8] dark:bg-[#0a100d] transition-colors">
+    <div className="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-[#090b0f] transition-colors">
       {/* Top Civic Header */}
-      <header className="sticky top-0 z-20 border-b border-emerald-900/10 bg-white/95 backdrop-blur dark:border-emerald-500/15 dark:bg-[#0f1814]/95">
+      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-[#090b0f]/95">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white font-bold text-lg shadow-sm dark:bg-emerald-600">
@@ -510,27 +565,33 @@ export default function HomeClient() {
           </div>
 
           <div className="flex items-center gap-2">
-            <div
-              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
-              title="Backend health status"
+            <button
+              type="button"
+              onClick={handleOpenLiveCall}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
             >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  health === "ok"
-                    ? "bg-emerald-600 dark:bg-emerald-400"
-                    : health === "checking"
-                      ? "bg-amber-500"
-                      : "bg-red-500"
-                }`}
-              />
+              <svg
+                className="h-3.5 w-3.5 shrink-0"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={2.2}
+                stroke="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 0 0 2.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 0 1-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 0 0-1.091-.852H4.5A2.25 2.25 0 0 0 2.25 4.5v2.25Z"
+                />
+              </svg>
               <span>
-                {health === "ok"
-                  ? t.statusOnline
-                  : health === "checking"
-                    ? t.statusChecking
-                    : t.statusOffline}
+                {lang === "kn"
+                  ? "ಲೈವ್ ಕರೆ"
+                  : lang === "hi"
+                    ? "लाइव कॉल"
+                    : "Live Call"}
               </span>
-            </div>
+            </button>
 
             <button
               type="button"
@@ -600,28 +661,24 @@ export default function HomeClient() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        {/* Tagline Banner */}
-        <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-center dark:border-emerald-800/60 dark:bg-emerald-950/50">
-          <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200 sm:text-base">
-            {t.tagline}
-          </p>
-        </div>
-
-        {/* Hero: Scope Selector + Search + Eligibility + Voice + Document AI */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {/* Clean Editorial Search & Scope Bar */}
         <section
           aria-labelledby="hero-heading"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#111b16] sm:p-7"
+          className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/90 sm:p-7"
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                {t.tagline}
+              </p>
               <h1
                 id="hero-heading"
-                className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl"
+                className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl"
               >
                 {t.greeting}
               </h1>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                 {t.intro}
               </p>
             </div>
@@ -894,40 +951,129 @@ export default function HomeClient() {
             </form>
           )}
 
-          <VoiceAssistantPanel
-            lang={lang}
-            jurisdiction={jurisdiction}
-            profile={{
-              jurisdiction: "karnataka",
-              occupation: occupation || undefined,
-              gender: gender || undefined,
-              age: age ? Number(age) : undefined,
-              annual_income_inr: annualIncome
-                ? Number(annualIncome)
-                : undefined,
-              attributes: {
-                ration_card_type: rationCardType || undefined,
-                is_farmer_family: occupation === "farmer" ? true : undefined,
-                is_cooperative_member: isCoopMember ? true : undefined,
-                is_govt_employee: false,
-              },
-            }}
-            onResultsUpdate={(matched, evals) => {
-              if (Object.keys(evals).length > 0) {
-                setEvaluations((prev) => ({ ...prev, ...evals }));
-              }
-              if (matched.length > 0) {
-                setSchemes(matched);
-                setHasResultsView(true);
-              }
-            }}
-          />
+          </section>
 
-          <DocumentUploadPanel
-            lang={lang}
-            onApplyExtractedFields={handleApplyExtractedFields}
-          />
-        </section>
+        {/* 2-Column Interactive Workspace */}
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <VoiceAssistantPanel
+              lang={lang}
+              jurisdiction={jurisdiction}
+              profile={{
+                jurisdiction: "karnataka",
+                occupation: occupation || undefined,
+                gender: gender || undefined,
+                age: age ? Number(age) : undefined,
+                annual_income_inr: annualIncome
+                  ? Number(annualIncome)
+                  : undefined,
+                attributes: {
+                  ration_card_type: rationCardType || undefined,
+                  is_farmer_family: occupation === "farmer" ? true : undefined,
+                  is_cooperative_member: isCoopMember ? true : undefined,
+                  is_govt_employee: false,
+                },
+              }}
+              onResultsUpdate={(matched, evals) => {
+                if (Object.keys(evals).length > 0) {
+                  setEvaluations((prev) => ({ ...prev, ...evals }));
+                }
+                if (matched.length > 0) {
+                  setSchemes(matched);
+                  setHasResultsView(true);
+                }
+              }}
+            />
+          </div>
+
+          <div className="flex flex-col gap-5 lg:col-span-5">
+            <DocumentUploadPanel
+              lang={lang}
+              onApplyExtractedFields={handleApplyExtractedFields}
+            />
+
+            {/* Compact 3-Step Readiness Card */}
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/90">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  {lang === "kn"
+                    ? "ಅರ್ಜಿ ಸಿದ್ಧತಾ ಹಂತಗಳು"
+                    : lang === "hi"
+                      ? "आवेदन तैयारी प्रगति"
+                      : "Application Readiness"}
+                </h2>
+                {schemes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrepCompleted(true);
+                      setShowPrepSheet(true);
+                    }}
+                    className="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
+                    {lang === "kn"
+                      ? "ಪಟ್ಟಿ ತೆರೆಯಿರಿ →"
+                      : lang === "hi"
+                        ? "पत्रक खोलें →"
+                        : "Open Prep Sheet →"}
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-3.5 space-y-2.5">
+                {[
+                  {
+                    step: "1",
+                    done: true,
+                    kn: "ಮಾತನಾಡಿ ಅಥವಾ ದಾಖಲೆ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
+                    hi: "बोलें या दस्तावेज़ स्कैन करें",
+                    en: "Speak or Scan Document",
+                  },
+                  {
+                    step: "2",
+                    done:
+                      hasResultsView || Object.keys(evaluations).length > 0,
+                    kn: "ನಿಯಮಗಳ ಪ್ರಕಾರ ಅರ್ಹತೆ ಪರಿಶೀಲನೆ",
+                    hi: "नियमों के अनुसार पात्रता जांच",
+                    en: "Deterministic Eligibility Check",
+                  },
+                  {
+                    step: "3",
+                    done: prepCompleted,
+                    kn: "ದಾಖಲೆ ಪಟ್ಟಿ ಮತ್ತು ಅಧಿಕೃತ ಕೊಂಡಿ ಪಡೆಯಿರಿ",
+                    hi: "दस्तावेज़ सूची और पोर्टल लिंक पाएं",
+                    en: "Download / Share Prep Sheet",
+                  },
+                ].map((item) => (
+                  <div key={item.step} className="flex items-center gap-3">
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                        item.done
+                          ? "bg-emerald-700 text-white dark:bg-emerald-600"
+                          : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                      }`}
+                    >
+                      {item.done ? "✓" : item.step}
+                    </span>
+                    <span
+                      className={`text-xs font-medium ${
+                        item.done
+                          ? "text-slate-900 dark:text-slate-100"
+                          : "text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {lang === "kn"
+                        ? item.kn
+                        : lang === "hi"
+                          ? item.hi
+                          : item.en}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
 
         {/* Matched / Searched Schemes */}
         {hasResultsView && (
@@ -947,7 +1093,10 @@ export default function HomeClient() {
                 {schemes.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setShowPrepSheet(true)}
+                    onClick={() => {
+                      setPrepCompleted(true);
+                      setShowPrepSheet(true);
+                    }}
                     className="rounded-lg border border-emerald-700/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                   >
                     {lang === "kn"
@@ -1008,7 +1157,15 @@ export default function HomeClient() {
                   return (
                     <article
                       key={scheme.id}
-                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-emerald-400 dark:border-slate-800 dark:bg-[#111b16] dark:hover:border-emerald-700"
+                      className={`flex flex-col justify-between rounded-2xl border border-l-4 bg-white p-4.5 shadow-2xs transition hover:-translate-y-0.5 hover:shadow-md dark:bg-zinc-900/90 ${
+                        evalResult?.outcome === "eligible"
+                          ? "border-slate-200 border-l-emerald-600 dark:border-zinc-800 dark:border-l-emerald-500"
+                          : evalResult?.outcome === "not_eligible"
+                            ? "border-slate-200 border-l-red-500 dark:border-zinc-800 dark:border-l-red-500"
+                            : evalResult?.outcome === "needs_information"
+                              ? "border-slate-200 border-l-amber-500 dark:border-zinc-800 dark:border-l-amber-500"
+                              : "border-slate-200 border-l-slate-300 hover:border-emerald-400 dark:border-zinc-800 dark:border-l-zinc-700 dark:hover:border-emerald-600"
+                      }`}
                     >
                       <div>
                         <div className="flex items-start justify-between gap-2">
@@ -1098,7 +1255,7 @@ export default function HomeClient() {
                 href={portal.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-xl border border-slate-200 bg-white p-3 transition hover:border-emerald-500 dark:border-slate-800 dark:bg-[#111b16] dark:hover:border-emerald-600"
+                className="rounded-xl border border-slate-200 bg-white p-3 transition hover:border-emerald-500 dark:border-zinc-800 dark:bg-zinc-900/90 dark:hover:border-emerald-600"
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -1122,7 +1279,7 @@ export default function HomeClient() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white py-4 dark:border-slate-800 dark:bg-[#0f1814]">
+      <footer className="border-t border-slate-200 bg-white py-4 dark:border-zinc-800 dark:bg-[#090b0f]">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-4 text-center text-xs text-slate-500 dark:text-slate-400 sm:flex-row sm:px-6 sm:text-left">
           <p>{t.footerNote}</p>
           <span className="shrink-0 font-medium text-slate-400 dark:text-slate-500">
@@ -1149,6 +1306,40 @@ export default function HomeClient() {
           lang={lang}
           onClose={() => setShowPrepSheet(false)}
         />
+      )}
+
+      {/* Sarvam Voice Agents (Samvaad) Live Call Modal (fallback / setup guide) */}
+      {showSamvaadModal && (
+        <VoiceAgentCallModal
+          lang={lang}
+          onClose={() => setShowSamvaadModal(false)}
+        />
+      )}
+
+      {/* Global Samvaad Voice Agent Floating Widget */}
+      {isSamvaadConfigured && (
+        <>
+          <Script
+            src="https://cdn.jsdelivr.net/npm/@sarvam/voice-agents-embed@1.0.0"
+            strategy="afterInteractive"
+          />
+          {/* @ts-expect-error Custom web component provided by @sarvam/voice-agents-embed */}
+          <sarvam-widget
+            api-key={samvaadApiKey}
+            app-id={samvaadAgentId}
+            org-id={samvaadOrgId}
+            workspace-id={samvaadWorkspaceId}
+            user-id="jansahayak-citizen"
+            button-text={
+              lang === "kn"
+                ? "ಲೈವ್ ಕರೆ"
+                : lang === "hi"
+                  ? "लाइव कॉल"
+                  : "Begin call"
+            }
+            interaction-type="call"
+          />
+        </>
       )}
     </div>
   );

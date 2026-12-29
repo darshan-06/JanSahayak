@@ -132,7 +132,7 @@ export default function VoiceAssistantPanel({
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const threadEndRef = useRef<HTMLDivElement | null>(null);
+  const chatContainerRef = useRef<HTMLDivElement | null>(null);
 
   const langCode = lang === "kn" ? "kn-IN" : lang === "hi" ? "hi-IN" : "en-IN";
 
@@ -180,7 +180,9 @@ export default function VoiceAssistantPanel({
   }, []);
 
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
   }, [turns]);
 
   const handleSpeak = async (turn: ChatTurn) => {
@@ -489,20 +491,21 @@ export default function VoiceAssistantPanel({
               : "Speak in Kannada, Hindi, or English, or type below";
 
   return (
-    <div className="mt-5 rounded-xl border border-emerald-900/10 bg-slate-50/70 p-4 dark:border-emerald-500/15 dark:bg-slate-900/50">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={recording ? stopRecording : startRecording}
-            disabled={busyStage === "transcribing" || busyStage === "thinking"}
-            aria-label={recording ? "Stop recording" : "Speak"}
-            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition active:scale-95 disabled:opacity-60 ${
-              recording
-                ? "animate-pulse bg-red-600 hover:bg-red-700"
-                : "bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-            }`}
-          >
+    <div className="flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/90">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800/80">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={recording ? stopRecording : startRecording}
+              disabled={busyStage === "transcribing" || busyStage === "thinking"}
+              aria-label={recording ? "Stop recording" : "Speak"}
+              className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition-all active:scale-95 disabled:opacity-60 ${
+                recording
+                  ? "bg-red-600 ring-4 ring-red-500/30 hover:bg-red-700"
+                  : "bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+              }`}
+            >
             {recording ? (
               <span className="h-4 w-4 rounded-xs bg-white" />
             ) : (
@@ -605,14 +608,14 @@ export default function VoiceAssistantPanel({
 
       {/* One-Click Example Prompts */}
       {turns.length === 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           {QUICK_PROMPTS.map((qp) => (
             <button
               key={qp.enLabel}
               type="button"
               disabled={busyStage !== null || recording}
               onClick={() => sendMessageToAssistant(qp.prompts[lang])}
-              className="rounded-full border border-emerald-700/20 bg-white px-3 py-1 text-xs font-medium text-emerald-800 transition hover:border-emerald-600 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-700/40 dark:bg-[#111b16] dark:text-emerald-300 dark:hover:bg-emerald-950/60"
+              className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:-translate-y-0.5 hover:border-emerald-500 hover:text-emerald-800 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:border-emerald-500 dark:hover:text-emerald-300"
             >
               {lang === "kn"
                 ? qp.knLabel
@@ -626,7 +629,10 @@ export default function VoiceAssistantPanel({
 
       {/* Conversation Thread */}
       {turns.length > 0 && (
-        <div className="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1">
+        <div
+          ref={chatContainerRef}
+          className="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1"
+        >
           {turns.map((turn) => (
             <div
               key={turn.id}
@@ -638,7 +644,7 @@ export default function VoiceAssistantPanel({
                 className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed sm:text-sm ${
                   turn.role === "user"
                     ? "bg-emerald-700 text-white dark:bg-emerald-600"
-                    : "border border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-[#111b16] dark:text-slate-200"
+                    : "border border-slate-200 bg-slate-50 text-slate-800 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-100"
                 }`}
               >
                 <p className="whitespace-pre-wrap">{turn.content}</p>
@@ -677,7 +683,6 @@ export default function VoiceAssistantPanel({
               </div>
             </div>
           ))}
-          <div ref={threadEndRef} />
         </div>
       )}
 
@@ -687,7 +692,7 @@ export default function VoiceAssistantPanel({
           e.preventDefault();
           sendMessageToAssistant(input);
         }}
-        className="mt-3 flex flex-col gap-2 sm:flex-row"
+        className="mt-4 flex flex-col gap-2 sm:flex-row"
       >
         <input
           type="text"
@@ -700,12 +705,12 @@ export default function VoiceAssistantPanel({
                 ? "अपनी स्थिति हिंदी में पूछें..."
                 : "Ask JanSahayak in Kannada, Hindi, or English..."
           }
-          className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:text-sm"
+          className="flex-1 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:text-sm"
         />
         <button
           type="submit"
           disabled={busyStage === "thinking" || busyStage === "transcribing"}
-          className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-600 sm:text-sm"
+          className="rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-600 sm:text-sm"
         >
           {lang === "kn" ? "ಕಳುಹಿಸಿ" : lang === "hi" ? "भेजें" : "Ask"}
         </button>
@@ -719,6 +724,7 @@ export default function VoiceAssistantPanel({
           {errorMsg}
         </div>
       )}
+      </div>
     </div>
   );
 }
